@@ -31,28 +31,28 @@ def main():
     ticks = H.load_bidask("btc_orderflow.csv")
 
     account = H.account("BookImbalance", tse.StorageRegime.Mem, tse.LogLevel.Off)
-    book_mkt = account.create_market("book", tse.MdType.Book)
-    price_mkt = account.create_market("price", tse.MdType.Trade)
+    book_mkt = tse.Market("book", tse.MdType.Book, "USD")
+    price_mkt = tse.Market("price", tse.MdType.Trade, "USD")
     account.create_simulator("Sim", H.simulator_options(), 64, -1)
-    account.add_contract("BOOKA", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 10000)
-    book = account.create_book("BOOKA", tse.BookLevelKind.L3)
+    booka_contract = tse.Contract("BOOKA", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 10000, "USD", lib_path=H.LIB_PATH)
+    book = account.create_book(booka_contract, tse.BookLevelKind.L3)
 
     # Imbalance over the whole book answers one question: whose resting size is bigger, the
     # buyers' or the sellers'. It reads +1 when only bids rest, -1 when only offers do. The 4
     # is the length of the input's own storage, not a book depth.
-    account.add_input_book_imbalance("Imbalance", 4, tse.Duration.Nanoseconds, book, book_mkt, ["BOOKA"])
+    account.add_input_book_imbalance("Imbalance", 4, tse.Duration.Nanoseconds, book, book_mkt, [booka_contract])
 
     # A fifth more size on one side is treated as pressure worth joining, and the opposite
     # reading is what takes the position off again.
     account.add_pattern_threshold("ToLong", tse.Duration.Nanoseconds, ["Imbalance"], tse.Cmp.Ge, 0.2)
     account.add_pattern_threshold("ToShort", tse.Duration.Nanoseconds, ["Imbalance"], tse.Cmp.Le, -0.2)
 
-    account.add_rule_market("EnterLong", tse.RuleType.Entry, market_params(tse.Side.Long, tse.Side.Neutral), "ToLong", "BOOKA")
-    account.add_rule_market("ExitLong", tse.RuleType.Exit, market_params(tse.Side.Short, tse.Side.Long), "ToShort", "BOOKA")
-    account.add_rule_market("EnterShort", tse.RuleType.Entry, market_params(tse.Side.Short, tse.Side.Neutral), "ToShort", "BOOKA")
-    account.add_rule_market("ExitShort", tse.RuleType.Exit, market_params(tse.Side.Long, tse.Side.Short), "ToLong", "BOOKA")
+    account.add_rule_market("EnterLong", tse.RuleType.Entry, market_params(tse.Side.Long, tse.Side.Neutral), "ToLong", booka_contract)
+    account.add_rule_market("ExitLong", tse.RuleType.Exit, market_params(tse.Side.Short, tse.Side.Long), "ToShort", booka_contract)
+    account.add_rule_market("EnterShort", tse.RuleType.Entry, market_params(tse.Side.Short, tse.Side.Neutral), "ToShort", booka_contract)
+    account.add_rule_market("ExitShort", tse.RuleType.Exit, market_params(tse.Side.Long, tse.Side.Short), "ToLong", booka_contract)
     account.add_robot("Robot", ["EnterLong", "ExitLong", "EnterShort", "ExitShort"])
-    account.portfolio_subscribe(price_mkt, "BOOKA")
+    account.portfolio_subscribe(price_mkt, booka_contract)
     account.start("Robot")
 
     # Each recorded snapshot is replayed as the two orders it implies, one per side, and the
@@ -64,14 +64,14 @@ def main():
     for tick in ticks:
         bid = new_order(tick.tsNanoseconds, tse.Side.Long, tick.bid, tick.bidVolume)
         ask = new_order(tick.tsNanoseconds + 1, tse.Side.Short, tick.ask, tick.askVolume)
-        book_mkt.push_book_by_name("BOOKA", bid)
-        book_mkt.push_book_by_name("BOOKA", ask)
+        book_mkt.push_book(booka_contract, bid)
+        book_mkt.push_book(booka_contract, ask)
         if resting_bid != 0:
-            book_mkt.push_book_by_name("BOOKA", cancel_order(tick.tsNanoseconds + 2, resting_bid))
-            book_mkt.push_book_by_name("BOOKA", cancel_order(tick.tsNanoseconds + 3, resting_ask))
+            book_mkt.push_book(booka_contract, cancel_order(tick.tsNanoseconds + 2, resting_bid))
+            book_mkt.push_book(booka_contract, cancel_order(tick.tsNanoseconds + 3, resting_ask))
         resting_bid = bid.messageId
         resting_ask = ask.messageId
-        price_mkt.push_trade_by_name("BOOKA", tse.TseTickTrade(tick.tsNanoseconds + 4, tick.last, 1.0, int(tse.Side.Trade)))
+        price_mkt.push_trade(booka_contract, tse.TseTickTrade(tick.tsNanoseconds + 4, tick.last, 1.0, int(tse.Side.Trade)))
 
     summary = account.get_summary()
     account.close()

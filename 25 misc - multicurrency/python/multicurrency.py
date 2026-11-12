@@ -7,6 +7,17 @@ import tse_helpers as H
 tse = H.tse
 
 SYMBOL = "EURSTK"
+
+DECLARED_CONTRACTS = {}
+
+
+def record_contract(contract_symbol, contract):
+    DECLARED_CONTRACTS[contract_symbol] = contract
+
+
+def contract_of(contract_symbol):
+    return DECLARED_CONTRACTS[contract_symbol]
+
 ENTER_CHECKPOINT = 1000000000
 EXIT_CHECKPOINT = 3000000000
 HUGE_COOLDOWN = 1000000000000000
@@ -23,29 +34,29 @@ def price_processor(storage, contract_id, tick):
 
 
 def push_price(market, ts_nanoseconds, price):
-    market.push_trade_by_name(SYMBOL, tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade)))
+    market.push_trade(contract_of(SYMBOL), tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade)))
 
 
 def build_strategy(account, quantity):
-    market = account.create_market("price", tse.MdType.Trade)
+    market = tse.Market("price", tse.MdType.Trade, "EUR")
     account.create_simulator("sim", H.simulator_options(), 64, -1)
-    account.add_contract(SYMBOL, 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000)
-    account.add_input_trade("Px", 2, tse.Duration.Nanoseconds, price_processor, market, [SYMBOL])
+    record_contract(SYMBOL, tse.Contract(SYMBOL, 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000, "EUR", lib_path=H.LIB_PATH))
+    account.add_input_trade("Px", 2, tse.Duration.Nanoseconds, price_processor, market, [contract_of(SYMBOL)])
     # Two fixed moments in time carry the whole example: the first opens the position, the second closes it, giving one clean round trip.
     account.add_pattern_timestamp("EnterAt", tse.Duration.Nanoseconds, ["Px"], ENTER_CHECKPOINT, HUGE_COOLDOWN)
     account.add_pattern_timestamp("ExitAt", tse.Duration.Nanoseconds, ["Px"], EXIT_CHECKPOINT, HUGE_COOLDOWN)
-    account.add_rule_market("Enter", tse.RuleType.Entry, H.entry_params(quantity), "EnterAt", SYMBOL)
-    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ExitAt", SYMBOL)
+    account.add_rule_market("Enter", tse.RuleType.Entry, H.entry_params(quantity), "EnterAt", contract_of(SYMBOL))
+    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ExitAt", contract_of(SYMBOL))
     account.add_robot("EurRobot", ["Enter", "Exit"])
-    account.portfolio_subscribe(market, SYMBOL)
+    account.portfolio_subscribe(market, contract_of(SYMBOL))
     account.start("EurRobot")
     return market
 
 
 def run_eur_backtest():
-    # The euro account below exercises an interface that ships ahead of its cross-currency arithmetic: today the engine is validated on a single currency, US dollar.
-    # The account is denominated in euro, ISO 4217 code 978, so every price, cash figure and profit below is read in euro.
-    account = tse.Account("MulticurrencyEur", tse.StorageRegime.Mem, tse.Currency.Eur, -1, lib_path=H.LIB_PATH)
+    # The euro account below shows a reporting currency other than the dollar: amounts of another currency are brought to it by the library's exchange rate table, which prefers the rate you set yourself, falls back to a rate read off a currency market, and uses one for one with a single line in the log when neither was given.
+    # The account is denominated in euro, named by its three-letter code, so every price, cash figure and profit below is read in euro.
+    account = tse.Account("MulticurrencyEur", tse.StorageRegime.Mem, "EUR", -1, lib_path=H.LIB_PATH)
     account.set_log_level(tse.LogLevel.Off)
     market = build_strategy(account, ENTRY_QUANTITY)
 
@@ -71,7 +82,7 @@ def run_eur_grid():
         push_price(market, EXIT_CHECKPOINT, EXIT_PRICE)
         push_price(market, EXIT_CHECKPOINT + DRAIN_OFFSET, EXIT_PRICE)
 
-    return tse.run_grid("EurGrid", tse.StorageRegime.Mem, params, builder, tse.Currency.Eur, lib_path=H.LIB_PATH)
+    return tse.run_grid("EurGrid", tse.StorageRegime.Mem, params, builder, "EUR", lib_path=H.LIB_PATH)
 
 
 def main():

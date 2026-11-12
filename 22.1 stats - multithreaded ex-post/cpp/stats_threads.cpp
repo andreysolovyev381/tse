@@ -3,8 +3,26 @@
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
+
+namespace {
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
+
+}
 
 int main()
 {
@@ -12,8 +30,8 @@ int main()
 	tse::setLogLevel(tse::LogLevel::none);
 	double const startingEquity {100000.0};
 
-	tse::Account account {"StatsThreads", tse::StorageRegime::mem};
-	tse::Market const market {account.createMarket("OHLCV", tse::MdType::ohlcv)};
+	tse::Account account {"StatsThreads", tse::StorageRegime::mem, "USD"};
+	tse::Market const market {"OHLCV", tse::MdType::ohlcv, "USD"};
 	account.createSimulator("Sim", helpers::simulatorConfig());
 
 	// Eight robots trade the crossover of example 22 and differ only in how far back the slow average
@@ -35,13 +53,13 @@ int main()
 			entry {"Entry " + contract},
 			exit {"Exit " + contract},
 			robot {"SMA 3/" + period};
-		account.addContract(contract, 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000);
-		account.addInputOhlcv(fastInput, 3, tse::Duration::days, helpers::makeSma(3), market, {contract});
-		account.addInputOhlcv(slowInput, slow, tse::Duration::days, helpers::makeSma(slow), market, {contract});
+		recordContract(contract, tse::Contract {contract, 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000, "USD"});
+		account.addInputOhlcv(fastInput, 3, tse::Duration::days, helpers::makeSma(3), market, {contractOf(contract)});
+		account.addInputOhlcv(slowInput, slow, tse::Duration::days, helpers::makeSma(slow), market, {contractOf(contract)});
 		account.addPatternCrossover(toLong, tse::Duration::days, {fastInput, slowInput}, tse::Cmp::ge);
 		account.addPatternCrossover(toShort, tse::Duration::days, {fastInput, slowInput}, tse::Cmp::lt);
-		account.addRuleMarket(entry, tse::RuleType::entry, helpers::entryParams(580.0), toLong, contract);
-		account.addRuleMarket(exit, tse::RuleType::exit, helpers::exitParams(), toShort, contract);
+		account.addRuleMarket(entry, tse::RuleType::entry, helpers::entryParams(580.0), toLong, contractOf(contract));
+		account.addRuleMarket(exit, tse::RuleType::exit, helpers::exitParams(), toShort, contractOf(contract));
 		account.addRobot(robot, {entry, exit});
 		contracts.push_back(contract);
 		robots.push_back(robot);
@@ -53,7 +71,7 @@ int main()
 
 	for (tse::OhlcvTick const& tick : ticks) {
 		for (std::string const& contract : contracts) {
-			market.pushOhlcv(contract, tick);
+			market.pushOhlcv(contractOf(contract), tick);
 		}
 	}
 
@@ -61,13 +79,13 @@ int main()
 	// parallel, and at each day step the robots whose scoring window is complete are scored in
 	// parallel. The scores do not depend on the number of threads: they are the same, bit for bit,
 	// as with one thread, except thompson_sampling, which is random by design.
-	tse::ExPost const exPost {account.createExPost(tse::Duration::days, -1, 5, helpers::hardwareThreads())};
+	tse::ExPost const exPost {account.createExPost(tse::Duration::days, -1, 5, helpers::hardwareThreads(), tse::EmptiesMode::skip)};
 
 	// The scoring runs once, when the object is created. Saving writes the buckets and the scores
 	// the object already holds, and loading the database back shows the round trip.
 	std::filesystem::path const dbPath {std::filesystem::temp_directory_path() / "tse_stats_threads_cpp.sqlite3.db"};
 	helpers::cleanup(dbPath.string());
-	exPost.save(dbPath.string());
+	exPost.saveComplete(dbPath.string());
 	std::size_t const savedRobots {account.exPostLoad(dbPath.string())};
 	helpers::cleanup(dbPath.string());
 

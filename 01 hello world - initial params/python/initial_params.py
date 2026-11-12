@@ -23,9 +23,9 @@ def main():
     # An account captures the data folder at construction, so a later switch never moves
     # the blotter of an account that is already trading: only the next account sees data_b.
     # In the db regime that blotter is a file of the configured folder, named after the account.
-    captured_a = tse.Account("CapturedA", tse.StorageRegime.Db, lib_path=H.LIB_PATH)
+    captured_a = tse.Account("CapturedA", tse.StorageRegime.Db, "USD", lib_path=H.LIB_PATH)
     tse.set_initial_params(data_folder=data_b, log_folder="", log_level=None, lib_path=H.LIB_PATH)
-    captured_b = tse.Account("CapturedB", tse.StorageRegime.Db, lib_path=H.LIB_PATH)
+    captured_b = tse.Account("CapturedB", tse.StorageRegime.Db, "USD", lib_path=H.LIB_PATH)
     captured_a.close()
     captured_b.close()
 

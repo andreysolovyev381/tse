@@ -10,11 +10,11 @@ tse = H.tse
 def main():
     rows = H.load_aapl()
 
-    account = tse.Account("AAPL", tse.StorageRegime.Mem, lib_path=H.LIB_PATH)
+    account = tse.Account("AAPL", tse.StorageRegime.Mem, "USD", lib_path=H.LIB_PATH)
     account.set_log_level(tse.LogLevel.Off)
-    market = account.create_market("MD", tse.MdType.Ohlcv)
+    market = tse.Market("MD", tse.MdType.Ohlcv, "USD")
     account.create_simulator("Sim", H.simulator_options())
-    account.add_contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000)
+    aapl_contract = tse.Contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH)
 
     # MACD is the distance between a fast and a slow average of the close: it is positive while the recent
     # days are stronger than the older ones, and negative when they fade. The averages are meaningless until
@@ -29,17 +29,17 @@ def main():
         storage.push(tick.tsNanoseconds, ema["fast"] - ema["slow"])
         return storage.size() >= slow
 
-    account.add_input_ohlcv("MACD", slow, tse.Duration.Days, macd, market, ["AAPL"])
+    account.add_input_ohlcv("MACD", slow, tse.Duration.Days, macd, market, [aapl_contract])
     # Buy 100 shares once the momentum turns positive and sell the whole position when it turns negative.
     account.add_pattern_threshold("ToLong", tse.Duration.Days, ["MACD"], tse.Cmp.Ge, 0.0)
     account.add_pattern_threshold("ToShort", tse.Duration.Days, ["MACD"], tse.Cmp.Lt, 0.0)
-    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(100.0), "ToLong", "AAPL")
-    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", "AAPL")
+    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(100.0), "ToLong", aapl_contract)
+    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", aapl_contract)
     account.add_robot("Strat", ["Entry", "Exit"])
     account.start("Strat")
 
     for tick in rows:
-        market.push_ohlcv_by_name("AAPL", tick)
+        market.push_ohlcv(aapl_contract, tick)
 
     summary = account.get_summary()
     account.close()

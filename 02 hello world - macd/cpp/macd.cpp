@@ -8,11 +8,11 @@ int main()
 {
 	std::vector<tse::OhlcvTick> const rows {helpers::loadAapl()};
 
-	tse::Account account {"AAPL", tse::StorageRegime::mem};
+	tse::Account account {"AAPL", tse::StorageRegime::mem, "USD"};
 	tse::setLogLevel(tse::LogLevel::none);
-	tse::Market const market {account.createMarket("MD", tse::MdType::ohlcv)};
+	tse::Market const market {"MD", tse::MdType::ohlcv, "USD"};
 	account.createSimulator("Sim", helpers::simulatorConfig());
-	account.addContract("AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000);
+	tse::Contract const aaplContract {"AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000, "USD"};
 
 	// MACD is the distance between a fast and a slow average of the close: it is positive while the recent
 	// days are stronger than the older ones, and negative when they fade. The averages are meaningless until
@@ -23,7 +23,7 @@ int main()
 	tse::InputProcessor const macd
 	{
 		[alphaFast {2.0 / (fast + 1)}, alphaSlow {2.0 / (slow + 1)}, slow, emaFast {0.0}, emaSlow {0.0}, seeded {false}]
-		(tse::Storage const& storage, std::string const&, tse::OhlcvTick const& tick) mutable -> bool
+		(tse::Storage const& storage, TseContractHandle, tse::OhlcvTick const& tick) mutable -> bool
 		{
 			emaFast = seeded ? emaFast + alphaFast * (tick.close - emaFast) : tick.close;
 			emaSlow = seeded ? emaSlow + alphaSlow * (tick.close - emaSlow) : tick.close;
@@ -32,17 +32,17 @@ int main()
 			return storage.size() >= static_cast<std::size_t>(slow);
 		}
 	};
-	account.addInputOhlcv("MACD", slow, tse::Duration::days, macd, market, {"AAPL"});
+	account.addInputOhlcv("MACD", slow, tse::Duration::days, macd, market, {aaplContract});
 	// Buy 100 shares once the momentum turns positive and sell the whole position when it turns negative.
 	account.addPatternThreshold("ToLong", tse::Duration::days, {"MACD"}, tse::Cmp::ge, 0.0);
 	account.addPatternThreshold("ToShort", tse::Duration::days, {"MACD"}, tse::Cmp::lt, 0.0);
-	account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", "AAPL");
-	account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "AAPL");
+	account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", aaplContract);
+	account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", aaplContract);
 	account.addRobot("Strat", {"Entry", "Exit"});
 	account.start("Strat");
 
 	for (tse::OhlcvTick const& tick : rows) {
-		market.pushOhlcv("AAPL", tick);
+		market.pushOhlcv(aaplContract, tick);
 	}
 
 	tse::Summary const summary {account.getSummary()};

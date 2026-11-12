@@ -33,7 +33,7 @@ namespace helpers {
 
 	inline std::uint32_t hardwareThreads()
 	{
-		return std::max(1u, std::thread::hardware_concurrency());
+		return static_cast<std::uint32_t>(std::max(1, tse::coreCount()));
 	}
 
 	inline tse::SimulatorConfig simulatorConfig()
@@ -88,7 +88,7 @@ namespace helpers {
 		return [period, mean = makeRollingMean(period)]
 		(
 			tse::Storage const& storage,
-			std::string const&,
+			TseContractHandle,
 			tse::OhlcvTick const& tick
 		) mutable -> bool
 		{
@@ -102,7 +102,7 @@ namespace helpers {
 		return [period, mean = makeRollingMean(period)]
 		(
 			tse::Storage const& storage,
-			std::string const&,
+			TseContractHandle,
 			tse::BidAskTick const& tick
 		) mutable -> bool
 		{

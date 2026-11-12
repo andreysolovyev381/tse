@@ -27,8 +27,8 @@ def main():
         # The finished account is scored twice: once on a single thread and once on every core
         # of the machine. Every row of the two score matrices is compared bit for bit, except the
         # thompson_sampling column, which is random by design, so only where it is NaN must agree.
-        one_thread = account.create_ex_post(tse.Duration.Days, -1, 5, 1)
-        all_cores = account.create_ex_post(tse.Duration.Days, -1, 5, H.hardware_threads())
+        one_thread = account.create_ex_post(tse.Duration.Days, -1, 5, 1, tse.EmptiesMode.Skip)
+        all_cores = account.create_ex_post(tse.Duration.Days, -1, 5, H.hardware_threads(), tse.EmptiesMode.Skip)
         try:
             width = all_cores.param_count()
             single_ts, single_values = one_thread.feature_momentum(0)
@@ -48,7 +48,7 @@ def main():
             all_cores.close()
             one_thread.close()
 
-    results = tse.run_grid("AAPLSelect", tse.StorageRegime.Mem, params, builder, tse.Currency.Usd, lib_path=H.LIB_PATH)
+    results = tse.run_grid("AAPLSelect", tse.StorageRegime.Mem, params, builder, "USD", lib_path=H.LIB_PATH)
 
     features = []
     labels = []

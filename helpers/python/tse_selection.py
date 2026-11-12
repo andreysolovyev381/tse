@@ -7,20 +7,20 @@ tse = H.tse
 
 
 def build_candidate(account, short_period, ticks):
-    market = account.create_market("MD", tse.MdType.Ohlcv)
+    market = tse.Market("MD", tse.MdType.Ohlcv, "USD")
     account.create_simulator("Sim", H.simulator_options())
-    account.add_contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000)
-    account.add_input_ohlcv("SMAShort", short_period, tse.Duration.Days, H.make_sma(short_period), market, ["AAPL"])
-    account.add_input_ohlcv("SMA200", 200, tse.Duration.Days, H.make_sma(200), market, ["AAPL"])
+    aapl_contract = tse.Contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH)
+    account.add_input_ohlcv("SMAShort", short_period, tse.Duration.Days, H.make_sma(short_period), market, [aapl_contract])
+    account.add_input_ohlcv("SMA200", 200, tse.Duration.Days, H.make_sma(200), market, [aapl_contract])
     account.add_pattern_crossover("ToLong", tse.Duration.Days, ["SMAShort", "SMA200"], tse.Cmp.Ge)
     account.add_pattern_crossover("ToShort", tse.Duration.Days, ["SMAShort", "SMA200"], tse.Cmp.Lt)
-    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(100.0), "ToLong", "AAPL")
-    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", "AAPL")
+    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(100.0), "ToLong", aapl_contract)
+    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", aapl_contract)
     account.add_robot("Strat", ["Entry", "Exit"])
     account.set_account_equity(100000.0, 0.0)
     account.start("Strat")
     for tick in ticks:
-        market.push_ohlcv_by_name("AAPL", tick)
+        market.push_ohlcv(aapl_contract, tick)
 
 
 def count_finite(values):

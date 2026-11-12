@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -59,6 +60,20 @@ int main()
 	std::pair<std::size_t, std::size_t> const headBounds {tse::head(filteredStamps, filteredCloses, 5)};
 	std::pair<std::size_t, std::size_t> const tailBounds {tse::tail(filteredStamps, filteredCloses, 5)};
 
+	// A count split cuts the series into segments of equal population rather than of equal
+	// elapsed time: five trading days each, the last segment holding whatever is left over.
+	std::vector<TseSlice> const weeks {tse::splitByCount(filteredStamps, filteredCloses, 5u)};
+
+	// An inner join keeps what two series share, which is how one series is intersected with
+	// another; each side comes back with its own length, so both are read separately.
+	tse::JoinResult const shared
+		{tse::join(tse::JoinKind::inner, stamps, closes, filteredStamps, filteredCloses)};
+
+	// A timestamp crosses between text, nanoseconds and the calendar through three calls.
+	std::optional<std::int64_t> const midYear {tse::parseTimestamp("%Y-%m-%d", "2010-07-01")};
+	std::string const firstDay {tse::formatTimestamp(filteredStamps.front(), "%Y-%m-%d")};
+	tse::TimestampParts const parts {tse::timestampParts(filteredStamps.front())};
+
 	std::error_code ec {};
 	std::filesystem::remove(filteredPath, ec);
 
@@ -69,6 +84,15 @@ int main()
 		windowStamps.size(),
 		headBounds.first, headBounds.second,
 		tailBounds.first, tailBounds.second
+	);
+	std::printf
+	(
+		"weeks=%zu shared=%zu midYear=%lld firstDay=%s parts=%d-%02d-%02d\n",
+		weeks.size(),
+		shared.left.ts.size(),
+		static_cast<long long>(midYear.value()),
+		firstDay.c_str(),
+		parts.years, parts.months, parts.days
 	);
 	return 0;
 }

@@ -35,7 +35,7 @@ def hardware_threads():
 
 
 def account(label, regime, log):
-    acc = tse.Account(label, regime, lib_path=LIB_PATH)
+    acc = tse.Account(label, regime, "USD", lib_path=LIB_PATH)
     acc.set_log_level(log)
     return acc
 

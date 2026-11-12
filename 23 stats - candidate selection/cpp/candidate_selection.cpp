@@ -36,7 +36,7 @@ int main()
 			int const shortPeriod {static_cast<int>(paramValue)};
 			std::size_t const idx {static_cast<std::size_t>(std::find(params.begin(), params.end(), paramValue) - params.begin())};
 			helpers::buildCandidate(account, shortPeriod, ticks);
-			tse::ExPost const exPost {account.createExPost(tse::Duration::days, -1, 5, helpers::hardwareThreads())};
+			tse::ExPost const exPost {account.createExPost(tse::Duration::days, -1, 5, helpers::hardwareThreads(), tse::EmptiesMode::skip)};
 			std::size_t const buckets {exPost.bucketCount(0)};
 			bucketCounts[idx] = buckets;
 			std::pair<std::vector<std::int64_t>, std::vector<float>> const momentum {exPost.featureMomentum(0)};
@@ -47,7 +47,7 @@ int main()
 				featureMatrix[idx * paramCount + p] = momentum.second[(buckets - 1u) * paramCount + p];
 			}
 		},
-		tse::Currency::usd
+		"USD"
 	)};
 
 	std::vector<float> labels(candidateCount, 0.0f);

@@ -2,12 +2,26 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 	std::string const symbol {"RBL"};
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
 
 	std::int64_t constexpr enterCheckPoint {1000000000LL};
 	std::int64_t constexpr rebalanceCheckPoint {2000000000LL};
@@ -27,7 +41,7 @@ namespace {
 		return []
 		(
 			tse::Storage const& storage,
-			std::string const&,
+			TseContractHandle,
 			tse::TradeTick const& tick
 		) -> bool
 		{
@@ -59,7 +73,7 @@ namespace {
 		double const price
 	)
 	{
-		market.pushTrade(symbol, tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
+		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
 	}
 
 }//!namespace
@@ -68,11 +82,11 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
-	tse::Account account {"RebalanceExample", tse::StorageRegime::mem};
-	tse::Market const market {account.createMarket("price", tse::MdType::trade)};
+	tse::Account account {"RebalanceExample", tse::StorageRegime::mem, "USD"};
+	tse::Market const market {"price", tse::MdType::trade, "USD"};
 	account.createSimulator("sim", helpers::simulatorConfig(), 64, -1);
-	account.addContract(symbol, 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000);
-	account.addInputTrade("Px", 2, tse::Duration::nanoseconds, priceProcessor(), market, {symbol});
+	recordContract(symbol, tse::Contract {symbol, 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000, "USD"});
+	account.addInputTrade("Px", 2, tse::Duration::nanoseconds, priceProcessor(), market, {contractOf(symbol)});
 	// The entry pattern carries a cool down it can never reach, so the position is opened once;
 	// the rebalance pattern rearms one second after it fires and can therefore fire again.
 	account.addPatternTimestamp("EnterAt", tse::Duration::nanoseconds, {"Px"}, enterCheckPoint, hugeCoolDown);
@@ -81,7 +95,7 @@ int main()
 	(
 		"RuleEntry", tse::RuleType::entry,
 		makeRuleParams(entryQuantity, entryPrice, tse::Side::long_, tse::Side::neutral),
-		"EnterAt", symbol
+		"EnterAt", contractOf(symbol)
 	);
 	// Every firing of a rebalance adds two more units on top of the position already held:
 	// it is an additive chaining delta, not an instruction to bring the position to two.
@@ -89,10 +103,10 @@ int main()
 	(
 		"RuleRebalance", tse::RuleType::rebalance,
 		makeRuleParams(rebalanceQuantity, rebalanceLimitPrice, tse::Side::long_, tse::Side::long_),
-		"RebalanceAt", symbol
+		"RebalanceAt", contractOf(symbol)
 	);
 	account.addRobot("RebalanceRobot", {"RuleEntry", "RuleRebalance"});
-	account.portfolioSubscribe(market, symbol);
+	account.portfolioSubscribe(market, contractOf(symbol));
 	account.start("RebalanceRobot");
 
 	pushPrice(market, enterCheckPoint, entryPrice);
@@ -107,11 +121,11 @@ int main()
 	// Four units at 100, two more at 103, two more at 108: the position grows to eight and the
 	// acquisition price is re-averaged over every fill.
 	tse::Summary const summary {account.getSummary()};
-	tse::PositionState const finalState {account.getPositionState(symbol)};
+	tse::PositionState const finalState {account.getPositionState(contractOf(symbol))};
 	std::printf
 	(
 		"rebalance: position=%.0f acquisitionPrice=%.4f trades=%lld\n",
-		finalState.quantity,
+		finalState.realizedQuantity,
 		finalState.acquisitionPrice,
 		static_cast<long long>(summary.totalNumberOfTrades)
 	);

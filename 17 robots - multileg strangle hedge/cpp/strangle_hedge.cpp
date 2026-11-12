@@ -4,10 +4,24 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
 
 	std::int64_t constexpr enterCheckPoint {1000000000LL};
 	std::int64_t constexpr exitCheckPoint {2000000000LL};
@@ -82,7 +96,7 @@ namespace {
 		return []
 		(
 			tse::Storage const& storage,
-			std::string const&,
+			TseContractHandle,
 			tse::TradeTick const& tick
 		) -> bool
 		{
@@ -103,7 +117,7 @@ namespace {
 	{
 		return tse::LegDescriptor
 		{
-			std::move(symbol),
+			contractOf(symbol).handle(),
 			tse::QuantityMode::fixed,
 			quantity,
 			tse::PriceType::limit,
@@ -146,7 +160,7 @@ namespace {
 		double const price
 	)
 	{
-		market.pushTrade(symbol, tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
+		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
 	}
 
 }
@@ -166,14 +180,14 @@ int main()
 	};
 	loadLegPrices("multileg_wti_strangle.csv", legs);
 
-	tse::Account account {"WtiStrangle", tse::StorageRegime::mem};
-	tse::Market const market {account.createMarket("price", tse::MdType::trade)};
+	tse::Account account {"WtiStrangle", tse::StorageRegime::mem, "USD"};
+	tse::Market const market {"price", tse::MdType::trade, "USD"};
 	account.createSimulator("sim", helpers::simulatorConfig(), 64, -1);
 	// A WTI contract is a thousand barrels, so a dollar on the future is a thousand dollars of P&L.
 	for (LegSpec const& leg : legs) {
-		account.addContract(leg.symbol, 1000, leg.instrument, tse::Underlying::commodity, tse::Venue::CME, 100000);
+		recordContract(leg.symbol, tse::Contract {leg.symbol, 1000, leg.instrument, tse::Underlying::commodity, tse::Venue::CME, 100000, "USD"});
 	}
-	account.addInputTrade("Px", 2, tse::Duration::nanoseconds, priceProcessor(), market, {legs[0].symbol});
+	account.addInputTrade("Px", 2, tse::Duration::nanoseconds, priceProcessor(), market, {contractOf(legs[0].symbol)});
 	account.addPatternTimestamp("EnterAt", tse::Duration::nanoseconds, {"Px"}, enterCheckPoint, hugeCoolDown);
 	account.addPatternTimestamp("ExitAt", tse::Duration::nanoseconds, {"Px"}, exitCheckPoint, hugeCoolDown);
 	// A multileg transaction is all or nothing: the four legs fill at one instant against
@@ -182,7 +196,7 @@ int main()
 	account.addRuleMultileg("Strangle exit", exitLegs(legs), "ExitAt");
 	account.addRobot("WTI_STRANGLE", {"Strangle enter", "Strangle exit"});
 	for (LegSpec const& leg : legs) {
-		account.portfolioSubscribe(market, leg.symbol);
+		account.portfolioSubscribe(market, contractOf(leg.symbol));
 	}
 	account.start("WTI_STRANGLE");
 

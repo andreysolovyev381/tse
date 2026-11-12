@@ -18,21 +18,21 @@ def main():
     model = train_model()
 
     account = H.account("BTC/USDT", tse.StorageRegime.Mem, tse.LogLevel.Off)
-    market = account.create_market("MD", tse.MdType.Bidask)
+    market = tse.Market("MD", tse.MdType.Bidask, "USD")
     account.create_simulator("Sim", H.simulator_options())
-    account.add_contract("BTC", 1, tse.Instrument.Future, tse.Underlying.Crypto, tse.Venue.Undefined, 10000)
-    account.add_input_bidask("GBM", 1, tse.Duration.Minutes, use_gbm(model), market, ["BTC"])
+    btc_contract = tse.Contract("BTC", 1, tse.Instrument.Future, tse.Underlying.Crypto, tse.Venue.Undefined, 10000, "USD", lib_path=H.LIB_PATH)
+    account.add_input_bidask("GBM", 1, tse.Duration.Minutes, use_gbm(model), market, [btc_contract])
     # A positive forecast means the model expects the price to rise: the robot stays long
     # while the forecast is positive and closes the position once it turns negative.
     account.add_pattern_threshold("ToLong", tse.Duration.Minutes, ["GBM"], tse.Cmp.Ge, 0.0)
     account.add_pattern_threshold("ToShort", tse.Duration.Minutes, ["GBM"], tse.Cmp.Lt, 0.0)
-    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(1.0), "ToLong", "BTC")
-    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", "BTC")
+    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(1.0), "ToLong", btc_contract)
+    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", btc_contract)
     account.add_robot("Strat", ["Entry", "Exit"])
     account.start("Strat")
 
     for tick in ticks:
-        market.push_bidask_by_name("BTC", tick)
+        market.push_bidask(btc_contract, tick)
 
     summary = account.get_summary()
     account.close()

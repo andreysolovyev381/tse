@@ -25,10 +25,10 @@ def trade_tick(ts_nanoseconds, price):
     return tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade))
 
 
-# A rule leaves undefined whatever it wants the signal to bring. All five rules here leave the quantity
-# undefined, because the size of a quote is the size of the client order that provoked it. Four of them name
-# their side and their price form at build time; the fifth, MmTopUp, leaves those undefined too, and its
-# formula decides them per fire.
+# A rule leaves undefined whatever it wants the signal to bring. All eight rules here leave the quantity
+# undefined, because the size of a quote is the size of the client order that provoked it. Six of them name
+# their side and their price form at build time; the two top-up rules leave those undefined too, and their
+# formulas decide them per fire.
 def signal_params(price_type, txn_side, pos_side):
     return tse.make_rule_params(
         tse.Quantity.Undefined, 0.0,
@@ -44,10 +44,10 @@ def main():
     lower_threshold = 0.0
 
     account = H.account("MarketMakerExample", tse.StorageRegime.Mem, tse.LogLevel.Off)
-    book_mkt = account.create_market("MM client orders", tse.MdType.Book)
-    price_mkt = account.create_market("MM prices", tse.MdType.Trade)
+    book_mkt = tse.Market("MM client orders", tse.MdType.Book, "USD")
+    price_mkt = tse.Market("MM prices", tse.MdType.Trade, "USD")
     execution = account.create_simulator("sim", H.simulator_options(), 64, -1)
-    account.add_contract("MMTEST", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000)
+    mmtest_contract = tse.Contract("MMTEST", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000, "USD", lib_path=H.LIB_PATH)
 
     state = {"order_count": 0, "unloading": False}
 
@@ -69,13 +69,13 @@ def main():
         storage.push(message.tsNanoseconds, message.quantity)
         return True
 
-    account.add_input_book("ClientSells", 4, tse.Duration.Nanoseconds, client_sells, book_mkt, ["MMTEST"])
-    account.add_input_book("ClientBuys", 4, tse.Duration.Nanoseconds, client_buys, book_mkt, ["MMTEST"])
+    account.add_input_book("ClientSells", 4, tse.Duration.Nanoseconds, client_sells, book_mkt, [mmtest_contract])
+    account.add_input_book("ClientBuys", 4, tse.Duration.Nanoseconds, client_buys, book_mkt, [mmtest_contract])
 
     # Inventory management: the maker accumulates up to the upper band and then unwinds
     # all the way back to flat before it quotes that side again.
     def refresh_mode():
-        quantity = account.get_position_state("MMTEST").quantity
+        quantity = account.get_position_state(mmtest_contract).combinedQuantity
         if not state["unloading"] and quantity >= upper_threshold:
             state["unloading"] = True
         if state["unloading"] and quantity <= lower_threshold:
@@ -87,7 +87,7 @@ def main():
             return False
         if not is_every_second_client_order(state):
             return False
-        if account.get_position_state("MMTEST").side == tse.Side.Short:
+        if account.get_position_state(mmtest_contract).realizedSide == tse.Side.Short:
             return False
         # The size of the quote is the size of the client order it absorbs, and that is the one field this
         # rule left to the signal.
@@ -98,7 +98,10 @@ def main():
         refresh_mode()
         if not state["unloading"]:
             return False
-        if account.get_position_state("MMTEST").side != tse.Side.Short:
+        position = account.get_position_state(mmtest_contract)
+        if position.combinedQuantity > order_quantity:
+            return False
+        if position.realizedSide != tse.Side.Short:
             return False
         order.quantity = value
         return True
@@ -109,7 +112,7 @@ def main():
             return False
         if not is_every_second_client_order(state):
             return False
-        if account.get_position_state("MMTEST").side == tse.Side.Long:
+        if account.get_position_state(mmtest_contract).realizedSide == tse.Side.Long:
             return False
         order.quantity = value
         return True
@@ -118,7 +121,10 @@ def main():
         refresh_mode()
         if not state["unloading"]:
             return False
-        if account.get_position_state("MMTEST").side != tse.Side.Long:
+        position = account.get_position_state(mmtest_contract)
+        if position.combinedQuantity > order_quantity:
+            return False
+        if position.realizedSide != tse.Side.Long:
             return False
         order.quantity = value
         return True
@@ -127,14 +133,52 @@ def main():
         refresh_mode()
         if state["unloading"]:
             return False
-        position = account.get_position_state("MMTEST")
-        if position.side != tse.Side.Long:
+        position = account.get_position_state(mmtest_contract)
+        if position.realizedSide != tse.Side.Long:
             return False
-        if position.quantity >= upper_threshold:
+        if position.combinedQuantity >= upper_threshold:
             return False
         order.quantity = value
         order.price = order_price
-        order.txnSide = position.side
+        order.txnSide = position.realizedSide
+        return True
+
+    def top_up_short(input_label, ts_nanoseconds, value, order):
+        refresh_mode()
+        if state["unloading"]:
+            return False
+        position = account.get_position_state(mmtest_contract)
+        if position.realizedSide != tse.Side.Short:
+            return False
+        if position.combinedQuantity >= upper_threshold:
+            return False
+        order.quantity = value
+        order.price = order_price
+        order.txnSide = position.realizedSide
+        return True
+
+    def reduce_long(input_label, ts_nanoseconds, value, order):
+        refresh_mode()
+        if not state["unloading"]:
+            return False
+        position = account.get_position_state(mmtest_contract)
+        if position.combinedQuantity <= order_quantity:
+            return False
+        if position.realizedSide != tse.Side.Long:
+            return False
+        order.quantity = value
+        return True
+
+    def reduce_short(input_label, ts_nanoseconds, value, order):
+        refresh_mode()
+        if not state["unloading"]:
+            return False
+        position = account.get_position_state(mmtest_contract)
+        if position.combinedQuantity <= order_quantity:
+            return False
+        if position.realizedSide != tse.Side.Short:
+            return False
+        order.quantity = value
         return True
 
     account.add_pattern_formula("MmOpenLong", tse.Duration.Nanoseconds, ["ClientSells"], open_long)
@@ -142,20 +186,29 @@ def main():
     account.add_pattern_formula("MmOpenShort", tse.Duration.Nanoseconds, ["ClientBuys"], open_short)
     account.add_pattern_formula("MmCloseLong", tse.Duration.Nanoseconds, ["ClientBuys"], close_long)
     account.add_pattern_formula("MmTopUpLong", tse.Duration.Nanoseconds, ["ClientSells"], top_up)
+    account.add_pattern_formula("MmTopUpShort", tse.Duration.Nanoseconds, ["ClientBuys"], top_up_short)
+    account.add_pattern_formula("MmReduceLong", tse.Duration.Nanoseconds, ["ClientBuys"], reduce_long)
+    account.add_pattern_formula("MmReduceShort", tse.Duration.Nanoseconds, ["ClientSells"], reduce_short)
 
-    account.add_rule_market("MmBuyOpen", tse.RuleType.Entry, signal_params(tse.Price.Market, tse.Side.Long, tse.Side.Neutral), "MmOpenLong", "MMTEST")
-    account.add_rule_market("MmSellClose", tse.RuleType.Exit, signal_params(tse.Price.Market, tse.Side.Short, tse.Side.Long), "MmCloseLong", "MMTEST")
-    account.add_rule_market("MmSellOpen", tse.RuleType.Entry, signal_params(tse.Price.Market, tse.Side.Short, tse.Side.Neutral), "MmOpenShort", "MMTEST")
-    account.add_rule_market("MmBuyClose", tse.RuleType.Exit, signal_params(tse.Price.Market, tse.Side.Long, tse.Side.Short), "MmCloseShort", "MMTEST")
-    # The fifth rule is the one that cannot know its own order in advance, and it is why the undefined forms
-    # are per field rather than per rule: the size is the client order's, the direction is whatever the
-    # inventory currently is, and the price is a limit instead of a market cross. An entry has to start from a
-    # flat book and an exit has to end at one, so neither of them can grow an existing position - only a
-    # rebalance can, and only it reaches the inventory band this maker is built around.
-    account.add_rule_market("MmTopUp", tse.RuleType.Rebalance, signal_params(tse.Price.Undefined, tse.Side.Undefined, tse.Side.Long), "MmTopUpLong", "MMTEST")
+    # A position changes in exactly four ways, and the type of a rule is the choice of one of them: an entry
+    # starts from a flat book, an exit ends at one and has to close the whole position, a flip crosses the
+    # side, and a rebalance is every change that keeps the side. That is why growing an inventory and
+    # shrinking it short of flat are the same verb here: the two top-up rules and the two reduce rules are all
+    # rebalances, and only the last lot of a side leaves through an exit.
+    account.add_rule_market("MmBuyOpen", tse.RuleType.Entry, signal_params(tse.Price.Market, tse.Side.Long, tse.Side.Neutral), "MmOpenLong", mmtest_contract)
+    account.add_rule_market("MmSellReduce", tse.RuleType.Rebalance, signal_params(tse.Price.Market, tse.Side.Short, tse.Side.Long), "MmReduceLong", mmtest_contract)
+    account.add_rule_market("MmSellClose", tse.RuleType.Exit, signal_params(tse.Price.Market, tse.Side.Short, tse.Side.Long), "MmCloseLong", mmtest_contract)
+    account.add_rule_market("MmSellOpen", tse.RuleType.Entry, signal_params(tse.Price.Market, tse.Side.Short, tse.Side.Neutral), "MmOpenShort", mmtest_contract)
+    account.add_rule_market("MmBuyReduce", tse.RuleType.Rebalance, signal_params(tse.Price.Market, tse.Side.Long, tse.Side.Short), "MmReduceShort", mmtest_contract)
+    account.add_rule_market("MmBuyClose", tse.RuleType.Exit, signal_params(tse.Price.Market, tse.Side.Long, tse.Side.Short), "MmCloseShort", mmtest_contract)
+    # The two top-up rules are the ones that cannot know their own order in advance, and they are why the
+    # undefined forms are per field rather than per rule: the size is the client order's, the direction is
+    # whatever the inventory currently is, and the price is a limit instead of a market cross.
+    account.add_rule_market("MmBuyRebalance", tse.RuleType.Rebalance, signal_params(tse.Price.Undefined, tse.Side.Undefined, tse.Side.Long), "MmTopUpLong", mmtest_contract)
+    account.add_rule_market("MmSellRebalance", tse.RuleType.Rebalance, signal_params(tse.Price.Undefined, tse.Side.Undefined, tse.Side.Short), "MmTopUpShort", mmtest_contract)
 
-    account.add_robot("NaiveMarketMaker", ["MmBuyOpen", "MmSellClose", "MmSellOpen", "MmBuyClose", "MmTopUp"])
-    account.portfolio_subscribe(price_mkt, "MMTEST")
+    account.add_robot("NaiveMarketMaker", ["MmBuyOpen", "MmBuyRebalance", "MmSellReduce", "MmSellClose", "MmSellOpen", "MmSellRebalance", "MmBuyReduce", "MmBuyClose"])
+    account.portfolio_subscribe(price_mkt, mmtest_contract)
     account.start("NaiveMarketMaker")
 
     client_sides = [tse.Side.Short] * 8 + [tse.Side.Long] * 8 + [tse.Side.Short] * 3
@@ -164,10 +217,10 @@ def main():
 
     for i in range(len(client_sides)):
         ts = base * (2 * i + 1)
-        book_mkt.push_book_by_name("MMTEST", new_order(ts, client_sides[i], order_price, order_quantity))
-        price_mkt.push_trade_by_name("MMTEST", trade_tick(ts + half, order_price))
+        book_mkt.push_book(mmtest_contract, new_order(ts, client_sides[i], order_price, order_quantity))
+        price_mkt.push_trade(mmtest_contract, trade_tick(ts + half, order_price))
 
-    final_quantity = account.get_position_state("MMTEST").quantity
+    final_quantity = account.get_position_state(mmtest_contract).combinedQuantity
     executed_count = execution.get_count()
     summary = account.get_summary()
     account.close()

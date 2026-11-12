@@ -7,6 +7,17 @@ import tse_helpers as H
 tse = H.tse
 
 SYMBOL = "BULK"
+
+DECLARED_CONTRACTS = {}
+
+
+def record_contract(contract_symbol, contract):
+    DECLARED_CONTRACTS[contract_symbol] = contract
+
+
+def contract_of(contract_symbol):
+    return DECLARED_CONTRACTS[contract_symbol]
+
 BASE = 1000000000
 
 MARKET_PRICE = 100.0
@@ -49,18 +60,18 @@ def resting_exit_params():
 
 def make_rig(label):
     account = H.account(label, tse.StorageRegime.Mem, tse.LogLevel.Off)
-    signals = account.create_market("Bulk signals", tse.MdType.Book)
-    prices = account.create_market("Bulk prices", tse.MdType.Trade)
+    signals = tse.Market("Bulk signals", tse.MdType.Book, "USD")
+    prices = tse.Market("Bulk prices", tse.MdType.Trade, "USD")
     account.create_simulator("sim", H.simulator_options(), 64, -1)
-    account.add_contract(SYMBOL, 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000)
-    account.add_input_book("BulkOpenSignal", 4, tse.Duration.Nanoseconds, open_signal_processor, signals, [SYMBOL])
-    account.add_input_book("BulkExitSignal", 4, tse.Duration.Nanoseconds, exit_signal_processor, signals, [SYMBOL])
+    record_contract(SYMBOL, tse.Contract(SYMBOL, 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000, "USD", lib_path=H.LIB_PATH))
+    account.add_input_book("BulkOpenSignal", 4, tse.Duration.Nanoseconds, open_signal_processor, signals, [contract_of(SYMBOL)])
+    account.add_input_book("BulkExitSignal", 4, tse.Duration.Nanoseconds, exit_signal_processor, signals, [contract_of(SYMBOL)])
     account.add_pattern_formula("BulkOpenPattern", tse.Duration.Nanoseconds, ["BulkOpenSignal"], always_fire)
     account.add_pattern_formula("BulkExitPattern", tse.Duration.Nanoseconds, ["BulkExitSignal"], always_fire)
-    account.add_rule_market("BulkEntryRule", tse.RuleType.Entry, H.entry_params(TRADED_QUANTITY), "BulkOpenPattern", SYMBOL)
-    account.add_rule_market("BulkRestingExit", tse.RuleType.Exit, resting_exit_params(), "BulkExitPattern", SYMBOL)
+    account.add_rule_market("BulkEntryRule", tse.RuleType.Entry, H.entry_params(TRADED_QUANTITY), "BulkOpenPattern", contract_of(SYMBOL))
+    account.add_rule_market("BulkRestingExit", tse.RuleType.Exit, resting_exit_params(), "BulkExitPattern", contract_of(SYMBOL))
     account.add_robot("BulkRobot", ["BulkEntryRule", "BulkRestingExit"])
-    account.portfolio_subscribe(prices, SYMBOL)
+    account.portfolio_subscribe(prices, contract_of(SYMBOL))
     account.start("BulkRobot")
     return account, signals, prices
 
@@ -72,11 +83,11 @@ def push_signal(signals, ts_nanoseconds, side):
         message_counter["value"], message_counter["value"],
         MARKET_PRICE, TRADED_QUANTITY, side,
     )
-    signals.push_book_by_name(SYMBOL, message)
+    signals.push_book(contract_of(SYMBOL), message)
 
 
 def push_price(prices, ts_nanoseconds, price):
-    prices.push_trade_by_name(SYMBOL, tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade)))
+    prices.push_trade(contract_of(SYMBOL), tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade)))
 
 
 def run_cancel_sale_scenario():

@@ -17,20 +17,20 @@ namespace helpers {
 		std::vector<tse::OhlcvTick> const& ticks
 	)
 	{
-		tse::Market const market {account.createMarket("MD", tse::MdType::ohlcv)};
+		tse::Market const market {"MD", tse::MdType::ohlcv, "USD"};
 		account.createSimulator("Sim", simulatorConfig());
-		account.addContract("AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000);
-		account.addInputOhlcv("SMAShort", shortPeriod, tse::Duration::days, makeSma(shortPeriod), market, {"AAPL"});
-		account.addInputOhlcv("SMA200", 200, tse::Duration::days, makeSma(200), market, {"AAPL"});
+		tse::Contract const aaplContract {"AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000, "USD"};
+		account.addInputOhlcv("SMAShort", shortPeriod, tse::Duration::days, makeSma(shortPeriod), market, {aaplContract});
+		account.addInputOhlcv("SMA200", 200, tse::Duration::days, makeSma(200), market, {aaplContract});
 		account.addPatternCrossover("ToLong", tse::Duration::days, {"SMAShort", "SMA200"}, tse::Cmp::ge);
 		account.addPatternCrossover("ToShort", tse::Duration::days, {"SMAShort", "SMA200"}, tse::Cmp::lt);
-		account.addRuleMarket("Entry", tse::RuleType::entry, entryParams(100.0), "ToLong", "AAPL");
-		account.addRuleMarket("Exit", tse::RuleType::exit, exitParams(), "ToShort", "AAPL");
+		account.addRuleMarket("Entry", tse::RuleType::entry, entryParams(100.0), "ToLong", aaplContract);
+		account.addRuleMarket("Exit", tse::RuleType::exit, exitParams(), "ToShort", aaplContract);
 		account.addRobot("Strat", {"Entry", "Exit"});
 		account.setAccountEquity(100000.0, 0.0);
 		account.start("Strat");
 		for (tse::OhlcvTick const& tick : ticks) {
-			market.pushOhlcv("AAPL", tick);
+			market.pushOhlcv(aaplContract, tick);
 		}
 	}
 

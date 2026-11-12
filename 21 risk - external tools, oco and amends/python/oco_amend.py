@@ -8,6 +8,16 @@ tse = H.tse
 
 SYMBOL = "Symbol_1_Close"
 
+DECLARED_CONTRACTS = {}
+
+
+def record_contract(contract_symbol, contract):
+    DECLARED_CONTRACTS[contract_symbol] = contract
+
+
+def contract_of(contract_symbol):
+    return DECLARED_CONTRACTS[contract_symbol]
+
 # The two moments of the story: at the first one the robot puts an order on the book,
 # at the second one it changes its mind about that order.
 ENTER_CHECKPOINT = 1000000000
@@ -22,17 +32,17 @@ def price_processor(storage, contract_id, tick):
 
 def make_rig(label, fire_label):
     account = H.account(label, tse.StorageRegime.Mem, tse.LogLevel.Off)
-    market = account.create_market("price", tse.MdType.Trade)
+    market = tse.Market("price", tse.MdType.Trade, "USD")
     account.create_simulator("sim", H.simulator_options(), 64, -1)
-    account.add_contract(SYMBOL, 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000)
-    account.add_input_trade("Px", 2, tse.Duration.Nanoseconds, price_processor, market, [SYMBOL])
+    record_contract(SYMBOL, tse.Contract(SYMBOL, 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH))
+    account.add_input_trade("Px", 2, tse.Duration.Nanoseconds, price_processor, market, [contract_of(SYMBOL)])
     account.add_pattern_timestamp("EnterAt", tse.Duration.Nanoseconds, ["Px"], ENTER_CHECKPOINT, HUGE_COOLDOWN)
     account.add_pattern_timestamp(fire_label, tse.Duration.Nanoseconds, ["Px"], AMEND_CHECKPOINT, HUGE_COOLDOWN)
     return account, market
 
 
 def push_price(market, ts_nanoseconds, price):
-    market.push_trade_by_name(SYMBOL, tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade)))
+    market.push_trade(contract_of(SYMBOL), tse.TseTickTrade(ts_nanoseconds, price, 1.0, int(tse.Side.Trade)))
 
 
 def run_amend_scenario(label, kind):
@@ -44,33 +54,33 @@ def run_amend_scenario(label, kind):
             tse.Price.Limit, 99.0, 0.0, 0.0,
             tse.Side.Long, tse.Side.Neutral, tse.Tif.Day, 10,
         ),
-        "EnterAt", SYMBOL,
+        "EnterAt", contract_of(SYMBOL),
     )
     # Three ways to change your mind about an order already resting at the venue: withdraw it,
     # shrink it, or pull it and post a fresh one at a different price.
     if kind == "cancel":
-        account.add_rule_cancel("Amend", SYMBOL, 10.0, 10.0, "AmendAt")
+        account.add_rule_cancel("Amend", contract_of(SYMBOL), 10.0, 10.0, "AmendAt")
     if kind == "modify":
-        account.add_rule_modify("Amend", SYMBOL, 4.0, 99.0, "AmendAt")
+        account.add_rule_modify("Amend", contract_of(SYMBOL), 4.0, 99.0, "AmendAt")
     if kind == "replace":
-        account.add_rule_replace("Amend", SYMBOL, 4.0, 98.0, "AmendAt")
+        account.add_rule_replace("Amend", contract_of(SYMBOL), 4.0, 98.0, "AmendAt")
     account.add_robot("AmendRobot", ["Enter", "Amend"])
     account.start("AmendRobot")
 
     push_price(market, ENTER_CHECKPOINT, 100.0)
     push_price(market, AMEND_CHECKPOINT, 100.0)
-    after = account.get_position_state(SYMBOL).quantity
+    after = account.get_position_state(contract_of(SYMBOL)).combinedQuantity
     account.close()
     return after
 
 
 def run_oco_scenario():
     account, market = make_rig("RiskManagementExternalTools OcoPair", "OcoAt")
-    account.add_rule_market("Enter", tse.RuleType.Entry, H.entry_params(100.0), "EnterAt", SYMBOL)
+    account.add_rule_market("Enter", tse.RuleType.Entry, H.entry_params(100.0), "EnterAt", contract_of(SYMBOL))
     # Stop and target left resting at the venue as one pair: whichever is hit first cancels
     # the other, so the position can never be closed twice.
     account.add_rule_oco(
-        "OCO", SYMBOL,
+        "OCO", contract_of(SYMBOL),
         tse.make_venue_risk_spec(
             tse.make_venue_risk_leg(True, 0, 0.02),
             tse.make_venue_risk_leg(True, 0, 0.03),

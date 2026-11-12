@@ -10,6 +10,16 @@ tse = H.tse
 CONTRACTS = ["WTI_VOTER_1", "WTI_VOTER_2", "WTI_VOTER_3", "WTI_GROUP"]
 GROUP_CONTRACT = CONTRACTS[-1]
 
+DECLARED_CONTRACTS = {}
+
+
+def record_contract(contract_symbol, contract):
+    DECLARED_CONTRACTS[contract_symbol] = contract
+
+
+def contract_of(contract_symbol):
+    return DECLARED_CONTRACTS[contract_symbol]
+
 
 def close_params(quantity):
     return tse.make_rule_params(
@@ -30,7 +40,7 @@ def to_retained(trade):
     return tse.make_retained(
         trade.tsExecutionNanoseconds,
         trade.symbol.decode(),
-        0,
+        None,
         trade.clientOrderId.decode(),
         trade.brokerOrderId.decode(),
         trade.ruleLabel.decode(),
@@ -64,11 +74,11 @@ def main():
     account = H.account("VotingGroup", tse.StorageRegime.Mem, tse.LogLevel.Off)
     ticks = account.load_ohlcv_csv(H.data_path("WTI_OHLCVminute_sept2016.csv"))
 
-    prices = account.create_market("WTI prices", tse.MdType.Ohlcv)
-    executed = account.create_market("Group fills", tse.MdType.Executed)
+    prices = tse.Market("WTI prices", tse.MdType.Ohlcv, "USD")
+    executed = tse.Market("Group fills", tse.MdType.Executed, "USD")
     execution = account.create_simulator("Sim", H.simulator_options())
     for symbol in CONTRACTS:
-        account.add_contract(symbol, 1, tse.Instrument.Future, tse.Underlying.Commodity, tse.Venue.Undefined, 100000)
+        record_contract(symbol, tse.Contract(symbol, 1, tse.Instrument.Future, tse.Underlying.Commodity, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH))
 
     def price_heartbeat(storage, contract_id, tick):
         storage.push(tick.tsNanoseconds, tick.close)
@@ -82,11 +92,11 @@ def main():
         flat_pattern = trader + " goes flat"
         enter_rule = trader + " enter"
         exit_rule = trader + " exit"
-        account.add_input_ohlcv(price_input, 1, tse.Duration.Minutes, price_heartbeat, prices, [contract])
+        account.add_input_ohlcv(price_input, 1, tse.Duration.Minutes, price_heartbeat, prices, [contract_of(contract)])
         account.add_pattern_formula(long_pattern, tse.Duration.Minutes, [price_input], coin_flip(generator, vote_chance))
         account.add_pattern_formula(flat_pattern, tse.Duration.Minutes, [price_input], coin_flip(generator, vote_chance))
-        account.add_rule_market(enter_rule, tse.RuleType.Entry, H.entry_params(trader_quantity), long_pattern, contract)
-        account.add_rule_market(exit_rule, tse.RuleType.Exit, close_params(trader_quantity), flat_pattern, contract)
+        account.add_rule_market(enter_rule, tse.RuleType.Entry, H.entry_params(trader_quantity), long_pattern, contract_of(contract))
+        account.add_rule_market(exit_rule, tse.RuleType.Exit, close_params(trader_quantity), flat_pattern, contract_of(contract))
         account.add_robot(trader, [enter_rule, exit_rule])
 
     # The group is assembled right here: the three traders' fills are replayed into an
@@ -103,13 +113,13 @@ def main():
         storage.push(trade.tsNanoseconds, group["net"])
         return True
 
-    account.add_input_executed("Group net", 1, tse.Duration.Minutes, group_net, executed, [GROUP_CONTRACT])
+    account.add_input_executed("Group net", 1, tse.Duration.Minutes, group_net, executed, [contract_of(GROUP_CONTRACT)])
     account.add_pattern_threshold("Group is long", tse.Duration.Minutes, ["Group net"], tse.Cmp.Gt, 0.0)
     account.add_pattern_threshold("Group is flat", tse.Duration.Minutes, ["Group net"], tse.Cmp.Le, 0.0)
-    account.add_rule_market("Voter enter", tse.RuleType.Entry, H.entry_params(voter_quantity), "Group is long", GROUP_CONTRACT)
-    account.add_rule_market("Voter exit", tse.RuleType.Exit, close_params(voter_quantity), "Group is flat", GROUP_CONTRACT)
+    account.add_rule_market("Voter enter", tse.RuleType.Entry, H.entry_params(voter_quantity), "Group is long", contract_of(GROUP_CONTRACT))
+    account.add_rule_market("Voter exit", tse.RuleType.Exit, close_params(voter_quantity), "Group is flat", contract_of(GROUP_CONTRACT))
     account.add_robot(voter_label, ["Voter enter", "Voter exit"])
-    account.portfolio_subscribe(prices, GROUP_CONTRACT)
+    account.portfolio_subscribe(prices, contract_of(GROUP_CONTRACT))
 
     for trader in trader_labels:
         account.start(trader)
@@ -119,14 +129,14 @@ def main():
     voter_key = voter_label.encode()
     for tick in ticks:
         for symbol in CONTRACTS:
-            prices.push_ohlcv_by_name(symbol, tick)
+            prices.push_ohlcv(contract_of(symbol), tick)
         if execution.get_count() == seen_trades:
             continue
         trades = account.get_trades(0, 0, None)
         for i in range(seen_trades, len(trades)):
             if trades[i].robotLabel == voter_key:
                 continue
-            executed.push_executed_by_name(GROUP_CONTRACT, to_retained(trades[i]))
+            executed.push_executed(contract_of(GROUP_CONTRACT), to_retained(trades[i]))
         seen_trades = len(trades)
 
     first = account.get_robot_summary(trader_labels[0])

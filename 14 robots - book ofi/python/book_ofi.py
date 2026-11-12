@@ -67,31 +67,31 @@ def run_scenario(level, kind, book_feed, price_feed):
     short_label = level + "Short"
 
     account = H.account("Ofi" + level, tse.StorageRegime.Mem, tse.LogLevel.Off)
-    book_mkt = account.create_market("book", tse.MdType.Book)
-    price_mkt = account.create_market("price", tse.MdType.Trade)
+    book_mkt = tse.Market("book", tse.MdType.Book, "USD")
+    price_mkt = tse.Market("price", tse.MdType.Trade, "USD")
     account.create_simulator("sim", H.simulator_options(), 64, -1)
-    account.add_contract(symbol, 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000)
-    book = account.create_book(symbol, kind)
+    contract = tse.Contract(symbol, 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000, "USD", lib_path=H.LIB_PATH)
+    book = account.create_book(contract, kind)
 
     # Resting-size imbalance over the whole book, with a fifth of extra size on one side
     # taken as pressure worth joining; the opposite reading closes the position. The 4 is the
     # length of the input's own storage, not a book depth.
-    account.add_input_book_imbalance(level, 4, tse.Duration.Nanoseconds, book, book_mkt, [symbol])
+    account.add_input_book_imbalance(level, 4, tse.Duration.Nanoseconds, book, book_mkt, [contract])
     account.add_pattern_threshold(long_label, tse.Duration.Nanoseconds, [level], tse.Cmp.Ge, 0.2)
     account.add_pattern_threshold(short_label, tse.Duration.Nanoseconds, [level], tse.Cmp.Le, -0.2)
 
-    account.add_rule_market("EnterLong", tse.RuleType.Entry, market_params(tse.Side.Long, tse.Side.Neutral), long_label, symbol)
-    account.add_rule_market("ExitLong", tse.RuleType.Exit, market_params(tse.Side.Short, tse.Side.Long), short_label, symbol)
-    account.add_rule_market("EnterShort", tse.RuleType.Entry, market_params(tse.Side.Short, tse.Side.Neutral), short_label, symbol)
-    account.add_rule_market("ExitShort", tse.RuleType.Exit, market_params(tse.Side.Long, tse.Side.Short), long_label, symbol)
+    account.add_rule_market("EnterLong", tse.RuleType.Entry, market_params(tse.Side.Long, tse.Side.Neutral), long_label, contract)
+    account.add_rule_market("ExitLong", tse.RuleType.Exit, market_params(tse.Side.Short, tse.Side.Long), short_label, contract)
+    account.add_rule_market("EnterShort", tse.RuleType.Entry, market_params(tse.Side.Short, tse.Side.Neutral), short_label, contract)
+    account.add_rule_market("ExitShort", tse.RuleType.Exit, market_params(tse.Side.Long, tse.Side.Short), long_label, contract)
     account.add_robot("Robot", ["EnterLong", "ExitLong", "EnterShort", "ExitShort"])
-    account.portfolio_subscribe(price_mkt, symbol)
+    account.portfolio_subscribe(price_mkt, contract)
     account.start("Robot")
 
-    price_mkt.push_trade_by_name(symbol, price_feed[0])
+    price_mkt.push_trade(contract, price_feed[0])
     for i, message in enumerate(book_feed):
-        book_mkt.push_book_by_name(symbol, message)
-        price_mkt.push_trade_by_name(symbol, price_feed[i + 1])
+        book_mkt.push_book(contract, message)
+        price_mkt.push_trade(contract, price_feed[i + 1])
 
     summary = account.get_summary()
     account.close()

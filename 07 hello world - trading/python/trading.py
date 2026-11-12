@@ -37,16 +37,16 @@ class Broker:
 # over one bar at a time, and the same bar tells the broker where the market is. The recorded bars of
 # example 02 stand here for that subscription.
 class MarketDataClient:
-    def __init__(self, market, symbol, broker):
+    def __init__(self, market, contract, broker):
         self.market = market
-        self.symbol = symbol
+        self.contract = contract
         self.broker = broker
 
     def replay(self, subscription):
         for bar in subscription:
             self.broker.last_price = bar.close
             self.broker.last_ts_nanoseconds = bar.tsNanoseconds
-            self.market.push_ohlcv_by_name(self.symbol, bar)
+            self.market.push_ohlcv(self.contract, bar)
         return len(subscription)
 
 
@@ -54,14 +54,14 @@ def main():
     rows = H.load_aapl()
     broker = Broker()
 
-    account = tse.Account("AAPL", tse.StorageRegime.Mem, lib_path=H.LIB_PATH)
+    account = tse.Account("AAPL", tse.StorageRegime.Mem, "USD", lib_path=H.LIB_PATH)
     account.set_log_level(tse.LogLevel.Off)
-    market = account.create_market("MD", tse.MdType.Ohlcv)
+    market = tse.Market("MD", tse.MdType.Ohlcv, "USD")
     # Example 02 runs this very strategy against the built-in Simulator. Going live means the broker, not the
     # engine, decides how an order fills, so the Simulator gives way to a custom execution - and that is the
     # only change on this end.
     broker_execution = account.create_custom("BROKER", broker.transmit, 8, -1)
-    account.add_contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000)
+    aapl_contract = tse.Contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH)
 
     # MACD is the distance between a fast and a slow average of the close: it is positive while the recent
     # days are stronger than the older ones, and negative when they fade. The averages are meaningless until
@@ -76,25 +76,25 @@ def main():
         storage.push(tick.tsNanoseconds, ema["fast"] - ema["slow"])
         return storage.size() >= slow
 
-    account.add_input_ohlcv("MACD", slow, tse.Duration.Days, macd, market, ["AAPL"])
+    account.add_input_ohlcv("MACD", slow, tse.Duration.Days, macd, market, [aapl_contract])
     # Buy 100 shares once the momentum turns positive and sell the whole position when it turns negative.
     account.add_pattern_threshold("ToLong", tse.Duration.Days, ["MACD"], tse.Cmp.Ge, 0.0)
     account.add_pattern_threshold("ToShort", tse.Duration.Days, ["MACD"], tse.Cmp.Lt, 0.0)
-    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(100.0), "ToLong", "AAPL")
-    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", "AAPL")
+    account.add_rule_market("Entry", tse.RuleType.Entry, H.entry_params(100.0), "ToLong", aapl_contract)
+    account.add_rule_market("Exit", tse.RuleType.Exit, H.exit_params(), "ToShort", aapl_contract)
     account.add_robot("Strat", ["Entry", "Exit"])
     account.start("Strat")
     # A custom execution is started and stopped by whoever created it; the engine never does it for you.
     broker_execution.start()
 
-    client = MarketDataClient(market, "AAPL", broker)
+    client = MarketDataClient(market, aapl_contract, broker)
     bars = client.replay(rows)
 
     broker_execution.stop()
 
     summary = account.get_summary()
     executed = broker_execution.get_count()
-    final_quantity = account.get_position_state("AAPL").quantity
+    final_quantity = account.get_position_state(aapl_contract).realizedQuantity
     account.close()
 
     print("go live: bars={} orders={} fills={} executed={} netProfit={:.4f} trades={} finalQuantity={:.1f}".format(

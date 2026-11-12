@@ -22,7 +22,7 @@ def main():
         account.set_log_level(tse.LogLevel.Off)
         short_period = int(param_value)
         S.build_candidate(account, short_period, ticks)
-        ex_post = account.create_ex_post(tse.Duration.Days, -1, 5, H.hardware_threads())
+        ex_post = account.create_ex_post(tse.Duration.Days, -1, 5, H.hardware_threads(), tse.EmptiesMode.Skip)
         try:
             width = ex_post.param_count()
             _, values = ex_post.feature_momentum(0)
@@ -36,7 +36,7 @@ def main():
         finally:
             ex_post.close()
 
-    results = tse.run_grid("AAPLSelect", tse.StorageRegime.Mem, params, builder, tse.Currency.Usd, lib_path=H.LIB_PATH)
+    results = tse.run_grid("AAPLSelect", tse.StorageRegime.Mem, params, builder, "USD", lib_path=H.LIB_PATH)
 
     features = []
     labels = []

@@ -11,17 +11,17 @@ def main():
     account = H.account("RiskManagementExternalTools BracketTrailing", tse.StorageRegime.Mem, tse.LogLevel.Off)
     ticks = H.load_aapl()
 
-    market = account.create_market("OHLCV", tse.MdType.Ohlcv)
+    market = tse.Market("OHLCV", tse.MdType.Ohlcv, "USD")
     account.create_simulator("Sim", H.simulator_options(), 200, -1)
-    account.add_contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000)
+    aapl_contract = tse.Contract("AAPL", 1, tse.Instrument.Equity, tse.Underlying.Undefined, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH)
 
-    account.add_input_ohlcv("AAPL SMA fast", 50, tse.Duration.Days, H.make_sma(50), market, ["AAPL"])
-    account.add_input_ohlcv("AAPL SMA slow", 200, tse.Duration.Days, H.make_sma(200), market, ["AAPL"])
+    account.add_input_ohlcv("AAPL SMA fast", 50, tse.Duration.Days, H.make_sma(50), market, [aapl_contract])
+    account.add_input_ohlcv("AAPL SMA slow", 200, tse.Duration.Days, H.make_sma(200), market, [aapl_contract])
     account.add_pattern_crossover("PatternToLong", tse.Duration.Days, ["AAPL SMA fast", "AAPL SMA slow"], tse.Cmp.Ge)
 
     # Buy 100 shares when the fifty-day average crosses above the two-hundred-day one.
     entry = tse.make_leg_descriptor(
-        "AAPL",
+        aapl_contract,
         tse.Quantity.Fixed,
         100.0,
         tse.Price.Market,
@@ -47,7 +47,7 @@ def main():
     account.start("Bracket robot")
 
     for tick in ticks:
-        market.push_ohlcv_by_name("AAPL", tick)
+        market.push_ohlcv(aapl_contract, tick)
 
     summary = account.get_summary()
     account.close()

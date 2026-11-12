@@ -23,9 +23,9 @@ int main()
 		// An account captures the data folder at construction, so a later switch never moves
 		// the blotter of an account that is already trading: only the next account sees dataB.
 		// In the db regime that blotter is a file of the configured folder, named after the account.
-		tse::Account const capturedA {"CapturedA", tse::StorageRegime::db};
+		tse::Account const capturedA {"CapturedA", tse::StorageRegime::db, "USD"};
 		tse::setInitialParams(tse::InitialParams {dataB.string(), "", tse::LogLevel::none, false});
-		tse::Account const capturedB {"CapturedB", tse::StorageRegime::db};
+		tse::Account const capturedB {"CapturedB", tse::StorageRegime::db, "USD"};
 	}
 
 	bool const

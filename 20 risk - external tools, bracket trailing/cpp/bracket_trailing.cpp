@@ -8,21 +8,21 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
-	tse::Account account {"RiskManagementExternalTools BracketTrailing", tse::StorageRegime::mem};
+	tse::Account account {"RiskManagementExternalTools BracketTrailing", tse::StorageRegime::mem, "USD"};
 	std::vector<tse::OhlcvTick> const ticks {helpers::loadAapl()};
 
-	tse::Market const market {account.createMarket("OHLCV", tse::MdType::ohlcv)};
+	tse::Market const market {"OHLCV", tse::MdType::ohlcv, "USD"};
 	account.createSimulator("Sim", helpers::simulatorConfig(), 200, -1);
-	account.addContract("AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000);
+	tse::Contract const aaplContract {"AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000, "USD"};
 
-	account.addInputOhlcv("AAPL SMA fast", 50, tse::Duration::days, helpers::makeSma(50), market, {"AAPL"});
-	account.addInputOhlcv("AAPL SMA slow", 200, tse::Duration::days, helpers::makeSma(200), market, {"AAPL"});
+	account.addInputOhlcv("AAPL SMA fast", 50, tse::Duration::days, helpers::makeSma(50), market, {aaplContract});
+	account.addInputOhlcv("AAPL SMA slow", 200, tse::Duration::days, helpers::makeSma(200), market, {aaplContract});
 	account.addPatternCrossover("PatternToLong", tse::Duration::days, {"AAPL SMA fast", "AAPL SMA slow"}, tse::Cmp::ge);
 
 	// Buy 100 shares when the fifty-day average crosses above the two-hundred-day one.
 	tse::LegDescriptor const entry
 	{
-		"AAPL",
+		aaplContract.handle(),
 		tse::QuantityMode::fixed,
 		100.0,
 		tse::PriceType::market,
@@ -49,7 +49,7 @@ int main()
 	account.start("Bracket robot");
 
 	for (tse::OhlcvTick const& tick : ticks) {
-		market.pushOhlcv("AAPL", tick);
+		market.pushOhlcv(aaplContract, tick);
 	}
 
 	tse::Summary const summary {account.getSummary()};

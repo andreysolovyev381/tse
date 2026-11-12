@@ -43,22 +43,22 @@ int main()
 			[&ticks, &combinations](tse::Account& account, double index)
 			{
 				Combination const& combination {combinations[static_cast<std::size_t>(index)]};
-				tse::Market const market {account.createMarket("MD", tse::MdType::ohlcv)};
+				tse::Market const market {"MD", tse::MdType::ohlcv, "USD"};
 				account.createSimulator("Sim", helpers::simulatorConfig());
-				account.addContract("AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000);
-				account.addInputOhlcv("SMAShort", combination.shortPeriod, tse::Duration::days, helpers::makeSma(combination.shortPeriod), market, {"AAPL"});
-				account.addInputOhlcv("SMALong", combination.longPeriod, tse::Duration::days, helpers::makeSma(combination.longPeriod), market, {"AAPL"});
+				tse::Contract const aaplContract {"AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000, "USD"};
+				account.addInputOhlcv("SMAShort", combination.shortPeriod, tse::Duration::days, helpers::makeSma(combination.shortPeriod), market, {aaplContract});
+				account.addInputOhlcv("SMALong", combination.longPeriod, tse::Duration::days, helpers::makeSma(combination.longPeriod), market, {aaplContract});
 				account.addPatternCrossover("ToLong", tse::Duration::days, {"SMAShort", "SMALong"}, tse::Cmp::ge);
 				account.addPatternCrossover("ToShort", tse::Duration::days, {"SMAShort", "SMALong"}, tse::Cmp::lt);
-				account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", "AAPL");
-				account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "AAPL");
+				account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", aaplContract);
+				account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", aaplContract);
 				account.addRobot("Strat", {"Entry", "Exit"});
 				account.start("Strat");
 				for (tse::OhlcvTick const& tick : ticks) {
-					market.pushOhlcv("AAPL", tick);
+					market.pushOhlcv(aaplContract, tick);
 				}
 			},
-			tse::Currency::usd
+			"USD"
 		)
 	};
 

@@ -2,22 +2,36 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
 
 	std::int64_t constexpr dayNs {86400000000000LL};
 
 	void buildAaplRobot(tse::Account& account, tse::Market const& market)
 	{
-		account.addContract("AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000);
-		account.addInputOhlcv("SMA50", 50, tse::Duration::days, helpers::makeSma(50), market, {"AAPL"});
-		account.addInputOhlcv("SMA200", 200, tse::Duration::days, helpers::makeSma(200), market, {"AAPL"});
+		recordContract("AAPL", tse::Contract {"AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000, "USD"});
+		account.addInputOhlcv("SMA50", 50, tse::Duration::days, helpers::makeSma(50), market, {contractOf("AAPL")});
+		account.addInputOhlcv("SMA200", 200, tse::Duration::days, helpers::makeSma(200), market, {contractOf("AAPL")});
 		account.addPatternCrossover("ToLong", tse::Duration::days, {"SMA50", "SMA200"}, tse::Cmp::ge);
 		account.addPatternCrossover("ToShort", tse::Duration::days, {"SMA50", "SMA200"}, tse::Cmp::lt);
-		account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", "AAPL");
-		account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "AAPL");
+		account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", contractOf("AAPL"));
+		account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", contractOf("AAPL"));
 	}
 
 	// Ceilings the engine tests inside itself, against the position the order would leave us
@@ -27,8 +41,8 @@ namespace {
 	// from that point on is refused and this run parts company with the baseline.
 	void addPolicies(tse::Account& account)
 	{
-		account.addRiskPolicy("MaxValue", tse::RiskPolicy::value, 5000.0, tse::Cmp::le, std::string {});
-		account.addRiskPolicy("MaxQty", tse::RiskPolicy::quantity, 100.0, tse::Cmp::le, "AAPL");
+		account.addRiskPolicy("MaxValue", tse::RiskPolicy::value, 5000.0, tse::Cmp::le, nullptr);
+		account.addRiskPolicy("MaxQty", tse::RiskPolicy::quantity, 100.0, tse::Cmp::le, &contractOf("AAPL"));
 	}
 
 	// Exits the engine works out itself, tick by tick, from the open position: the fixed pair
@@ -36,10 +50,10 @@ namespace {
 	void addRiskRules(tse::Account& account)
 	{
 		tse::RuleParams const flat {helpers::exitParams()};
-		account.addRuleRisk("StopLoss", tse::RuleType::stop_loss, flat, 0.10, "AAPL");
-		account.addRuleRisk("TakeProfit", tse::RuleType::take_profit, flat, 0.20, "AAPL");
-		account.addRuleRisk("StopLossTrail", tse::RuleType::stop_loss_trailing, flat, 0.12, "AAPL");
-		account.addRuleRisk("TakeProfitTrail", tse::RuleType::take_profit_trailing, flat, 0.25, "AAPL");
+		account.addRuleRisk("StopLoss", tse::RuleType::stop_loss, flat, 0.10, contractOf("AAPL"));
+		account.addRuleRisk("TakeProfit", tse::RuleType::take_profit, flat, 0.20, contractOf("AAPL"));
+		account.addRuleRisk("StopLossTrail", tse::RuleType::stop_loss_trailing, flat, 0.12, contractOf("AAPL"));
+		account.addRuleRisk("TakeProfitTrail", tse::RuleType::take_profit_trailing, flat, 0.25, contractOf("AAPL"));
 	}
 
 	tse::Summary runAapl
@@ -50,8 +64,8 @@ namespace {
 		std::vector<tse::OhlcvTick> const& aaplTicks
 	)
 	{
-		tse::Account account {label, tse::StorageRegime::mem};
-		tse::Market const market {account.createMarket("OHLCV", tse::MdType::ohlcv)};
+		tse::Account account {label, tse::StorageRegime::mem, "USD"};
+		tse::Market const market {"OHLCV", tse::MdType::ohlcv, "USD"};
 		account.createSimulator("Sim", helpers::simulatorConfig());
 		buildAaplRobot(account, market);
 		if (withPolicies) {
@@ -65,7 +79,7 @@ namespace {
 		account.addRobot("Strat", ruleLabels);
 		account.start("Strat");
 		for (tse::OhlcvTick const& tick : aaplTicks) {
-			market.pushOhlcv("AAPL", tick);
+			market.pushOhlcv(contractOf("AAPL"), tick);
 		}
 		return account.getSummary();
 	}
@@ -76,29 +90,29 @@ namespace {
 		bool const alwaysOpen
 	)
 	{
-		tse::Account account {label, tse::StorageRegime::mem};
-		tse::Market const market {account.createMarket("OHLCV", tse::MdType::ohlcv)};
+		tse::Account account {label, tse::StorageRegime::mem, "USD"};
+		tse::Market const market {"OHLCV", tse::MdType::ohlcv, "USD"};
 		account.createSimulator("Sim", helpers::simulatorConfig());
-		account.addContract("WTI", 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000);
-		account.addInputOhlcv("SMA3", 3, tse::Duration::days, helpers::makeSma(3), market, {"WTI"});
-		account.addInputOhlcv("SMA10", 10, tse::Duration::days, helpers::makeSma(10), market, {"WTI"});
+		recordContract("WTI", tse::Contract {"WTI", 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000, "USD"});
+		account.addInputOhlcv("SMA3", 3, tse::Duration::days, helpers::makeSma(3), market, {contractOf("WTI")});
+		account.addInputOhlcv("SMA10", 10, tse::Duration::days, helpers::makeSma(10), market, {contractOf("WTI")});
 		account.addPatternCrossover("ToLong", tse::Duration::days, {"SMA3", "SMA10"}, tse::Cmp::ge);
 		account.addPatternCrossover("ToShort", tse::Duration::days, {"SMA3", "SMA10"}, tse::Cmp::lt);
-		account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(580.0), "ToLong", "WTI");
-		account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "WTI");
+		account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(580.0), "ToLong", contractOf("WTI"));
+		account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", contractOf("WTI"));
 		account.addRobot("Strat", {"Entry", "Exit"});
 		// Trading hours the engine enforces before every order. The second window is one
 		// nanosecond a day wide, which is a plain way of saying "do not trade at all".
 		if (alwaysOpen) {
-			account.addRiskPolicyTimePeriod("Window", std::string {}, dayNs, 0, dayNs, "UTC");
+			account.addRiskPolicyTimePeriod("Window", nullptr, dayNs, 0, dayNs, "UTC");
 		} else {
-			account.addRiskPolicyTimePeriod("Window", std::string {}, dayNs, 1, 1, "UTC");
+			account.addRiskPolicyTimePeriod("Window", nullptr, dayNs, 1, 1, "UTC");
 		}
 		account.setAccountEquity(100000.0, 0.0);
 		account.start("Strat");
 		std::vector<tse::OhlcvTick> const wtiTicks {tse::Account::loadOhlcvCsv(helpers::dataPath("WTI_OHLCVminute_sept2016.csv"))};
 		for (tse::OhlcvTick const& tick : wtiTicks) {
-			market.pushOhlcv("WTI", tick);
+			market.pushOhlcv(contractOf("WTI"), tick);
 		}
 		return account.getSummary();
 	}

@@ -112,32 +112,32 @@ namespace {
 		longLabel {level + "Long"},
 		shortLabel {level + "Short"};
 
-		tse::Account account {"Ofi" + level, tse::StorageRegime::mem};
-		tse::Market const bookMkt {account.createMarket("book", tse::MdType::book)};
-		tse::Market const priceMkt {account.createMarket("price", tse::MdType::trade)};
+		tse::Account account {"Ofi" + level, tse::StorageRegime::mem, "USD"};
+		tse::Market const bookMkt {"book", tse::MdType::book, "USD"};
+		tse::Market const priceMkt {"price", tse::MdType::trade, "USD"};
 		account.createSimulator("sim", helpers::simulatorConfig(), 64, -1);
-		account.addContract(symbol, 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000);
-		tse::Book const book {account.createBook(symbol, kind)};
+		tse::Contract const contract {symbol, 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000, "USD"};
+		tse::Book const book {account.createBook(contract, kind)};
 
 		// Resting-size imbalance over the whole book, with a fifth of extra size on one side
 		// taken as pressure worth joining; the opposite reading closes the position. The 4 is the
 		// length of the input's own storage, not a book depth.
-		account.addInputBookImbalance(level, 4, tse::Duration::nanoseconds, book, bookMkt, {symbol});
+		account.addInputBookImbalance(level, 4, tse::Duration::nanoseconds, book, bookMkt, {contract});
 		account.addPatternThreshold(longLabel, tse::Duration::nanoseconds, {level}, tse::Cmp::ge, 0.2);
 		account.addPatternThreshold(shortLabel, tse::Duration::nanoseconds, {level}, tse::Cmp::le, -0.2);
 
-		account.addRuleMarket("EnterLong", tse::RuleType::entry, marketParams(tse::Side::long_, tse::Side::neutral), longLabel, symbol);
-		account.addRuleMarket("ExitLong", tse::RuleType::exit, marketParams(tse::Side::short_, tse::Side::long_), shortLabel, symbol);
-		account.addRuleMarket("EnterShort", tse::RuleType::entry, marketParams(tse::Side::short_, tse::Side::neutral), shortLabel, symbol);
-		account.addRuleMarket("ExitShort", tse::RuleType::exit, marketParams(tse::Side::long_, tse::Side::short_), longLabel, symbol);
+		account.addRuleMarket("EnterLong", tse::RuleType::entry, marketParams(tse::Side::long_, tse::Side::neutral), longLabel, contract);
+		account.addRuleMarket("ExitLong", tse::RuleType::exit, marketParams(tse::Side::short_, tse::Side::long_), shortLabel, contract);
+		account.addRuleMarket("EnterShort", tse::RuleType::entry, marketParams(tse::Side::short_, tse::Side::neutral), shortLabel, contract);
+		account.addRuleMarket("ExitShort", tse::RuleType::exit, marketParams(tse::Side::long_, tse::Side::short_), longLabel, contract);
 		account.addRobot("Robot", {"EnterLong", "ExitLong", "EnterShort", "ExitShort"});
-		account.portfolioSubscribe(priceMkt, symbol);
+		account.portfolioSubscribe(priceMkt, contract);
 		account.start("Robot");
 
-		priceMkt.pushTrade(symbol, feed.price[0]);
+		priceMkt.pushTrade(contract, feed.price[0]);
 		for (std::size_t i {0}; i < feed.book.size(); ++i) {
-			bookMkt.pushBook(symbol, feed.book[i]);
-			priceMkt.pushTrade(symbol, feed.price[i + 1]);
+			bookMkt.pushBook(contract, feed.book[i]);
+			priceMkt.pushTrade(contract, feed.price[i + 1]);
 		}
 
 		return account.getSummary();

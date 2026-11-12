@@ -3,14 +3,28 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 	std::vector<std::string> const contractSymbols {"WTI_VOTER_1", "WTI_VOTER_2", "WTI_VOTER_3", "WTI_GROUP"};
 	std::string const& groupContract {contractSymbols.back()};
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
 
 	tse::RuleParams closeParams(double quantity)
 	{
@@ -40,7 +54,7 @@ namespace {
 		tse::Retained retained {};
 		retained.tsNanoseconds = trade.tsExecutionNanoseconds;
 		retained.symbol = trade.symbol;
-		retained.contractId = 0;
+		retained.contract = nullptr;
 		retained.clientOrderId = trade.clientOrderId;
 		retained.brokerOrderId = trade.brokerOrderId;
 		retained.ruleLabel = trade.ruleLabel;
@@ -73,7 +87,7 @@ namespace {
 		std::vector<tse::Trade> const trades {account.getTrades(0, 0, std::string {})};
 		for (std::size_t i {seenTrades}; i != trades.size(); ++i) {
 			if (trades[i].robotLabel == voterLabel) { continue; }
-			executed.pushExecuted(groupContract, toRetained(trades[i]));
+			executed.pushExecuted(contractOf(groupContract), toRetained(trades[i]));
 		}
 		seenTrades = trades.size();
 	}
@@ -96,17 +110,17 @@ int main()
 	std::string const voterLabel {"Voting robot"};
 	std::vector<std::string> const traderLabels {"Trader one", "Trader two", "Trader three"};
 
-	tse::Account account {"VotingGroup", tse::StorageRegime::mem};
+	tse::Account account {"VotingGroup", tse::StorageRegime::mem, "USD"};
 	tse::Market const
-		prices {account.createMarket("WTI prices", tse::MdType::ohlcv)},
-		executed {account.createMarket("Group fills", tse::MdType::executed)};
+		prices {"WTI prices", tse::MdType::ohlcv, "USD"},
+		executed {"Group fills", tse::MdType::executed, "USD"};
 	tse::Execution const execution {account.createSimulator("Sim", helpers::simulatorConfig())};
 	for (std::string const& symbol : contractSymbols) {
-		account.addContract(symbol, 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000);
+		recordContract(symbol, tse::Contract {symbol, 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000, "USD"});
 	}
 	tse::InputProcessor const priceHeartbeat
 	{
-		[](tse::Storage const& storage, std::string const&, tse::OhlcvTick const& tick) -> bool
+		[](tse::Storage const& storage, TseContractHandle, tse::OhlcvTick const& tick) -> bool
 		{
 			storage.push(tick.tsNanoseconds, tick.close);
 			return true;
@@ -125,11 +139,11 @@ int main()
 			flatPattern {trader + " goes flat"},
 			enterRule {trader + " enter"},
 			exitRule {trader + " exit"};
-		account.addInputOhlcv(priceInput, 1, tse::Duration::minutes, priceHeartbeat, prices, {contract});
+		account.addInputOhlcv(priceInput, 1, tse::Duration::minutes, priceHeartbeat, prices, {contractOf(contract)});
 		account.addPatternFormula(longPattern, tse::Duration::minutes, {priceInput}, coinFlip(generator, draw, voteChance));
 		account.addPatternFormula(flatPattern, tse::Duration::minutes, {priceInput}, coinFlip(generator, draw, voteChance));
-		account.addRuleMarket(enterRule, tse::RuleType::entry, helpers::entryParams(traderQuantity), longPattern, contract);
-		account.addRuleMarket(exitRule, tse::RuleType::exit, closeParams(traderQuantity), flatPattern, contract);
+		account.addRuleMarket(enterRule, tse::RuleType::entry, helpers::entryParams(traderQuantity), longPattern, contractOf(contract));
+		account.addRuleMarket(exitRule, tse::RuleType::exit, closeParams(traderQuantity), flatPattern, contractOf(contract));
 		account.addRobot(trader, {enterRule, exitRule});
 	}
 
@@ -141,7 +155,7 @@ int main()
 	account.addInputExecuted
 	(
 		"Group net", 1, tse::Duration::minutes,
-		[&groupNet](tse::Storage const& storage, std::string const&, tse::Retained const& trade) -> bool
+		[&groupNet](tse::Storage const& storage, TseContractHandle, tse::Retained const& trade) -> bool
 		{
 			if (trade.txnSide == tse::Side::long_) {
 				groupNet += trade.quantity;
@@ -151,14 +165,14 @@ int main()
 			storage.push(trade.tsNanoseconds, groupNet);
 			return true;
 		},
-		executed, {groupContract}
+		executed, {contractOf(groupContract)}
 	);
 	account.addPatternThreshold("Group is long", tse::Duration::minutes, {"Group net"}, tse::Cmp::gt, 0.0);
 	account.addPatternThreshold("Group is flat", tse::Duration::minutes, {"Group net"}, tse::Cmp::le, 0.0);
-	account.addRuleMarket("Voter enter", tse::RuleType::entry, helpers::entryParams(voterQuantity), "Group is long", groupContract);
-	account.addRuleMarket("Voter exit", tse::RuleType::exit, closeParams(voterQuantity), "Group is flat", groupContract);
+	account.addRuleMarket("Voter enter", tse::RuleType::entry, helpers::entryParams(voterQuantity), "Group is long", contractOf(groupContract));
+	account.addRuleMarket("Voter exit", tse::RuleType::exit, closeParams(voterQuantity), "Group is flat", contractOf(groupContract));
 	account.addRobot(voterLabel, {"Voter enter", "Voter exit"});
-	account.portfolioSubscribe(prices, groupContract);
+	account.portfolioSubscribe(prices, contractOf(groupContract));
 
 	for (std::string const& trader : traderLabels) {
 		account.start(trader);
@@ -168,7 +182,7 @@ int main()
 	std::size_t seenTrades {0};
 	for (tse::OhlcvTick const& tick : ticks) {
 		for (std::string const& symbol : contractSymbols) {
-			prices.pushOhlcv(symbol, tick);
+			prices.pushOhlcv(contractOf(symbol), tick);
 		}
 		if (static_cast<std::size_t>(execution.getCount()) != seenTrades) {
 			forwardGroupFills(account, executed, voterLabel, seenTrades);

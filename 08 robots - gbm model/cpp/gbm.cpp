@@ -25,22 +25,22 @@ int main()
 	// the engine never inspects it, it only reads the number the processor pushes.
 	std::shared_ptr<void> const model {trainModel(), [](void* handle) { XGBoosterFree(handle); }};
 
-	tse::Account account {"BTC/USDT", tse::StorageRegime::mem};
-	tse::Market const market {account.createMarket("MD", tse::MdType::bidask)};
+	tse::Account account {"BTC/USDT", tse::StorageRegime::mem, "USD"};
+	tse::Market const market {"MD", tse::MdType::bidask, "USD"};
 	account.createSimulator("Sim", helpers::simulatorConfig());
-	account.addContract("BTC", 1, tse::Instrument::future, tse::Underlying::crypto, tse::Venue::undefined, 10000);
-	account.addInputBidAsk("GBM", 1, tse::Duration::minutes, useGbm(model), market, {"BTC"});
+	tse::Contract const btcContract {"BTC", 1, tse::Instrument::future, tse::Underlying::crypto, tse::Venue::undefined, 10000, "USD"};
+	account.addInputBidAsk("GBM", 1, tse::Duration::minutes, useGbm(model), market, {btcContract});
 	// A positive forecast means the model expects the price to rise: the robot stays long
 	// while the forecast is positive and closes the position once it turns negative.
 	account.addPatternThreshold("ToLong", tse::Duration::minutes, {"GBM"}, tse::Cmp::ge, 0.0);
 	account.addPatternThreshold("ToShort", tse::Duration::minutes, {"GBM"}, tse::Cmp::lt, 0.0);
-	account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(1.0), "ToLong", "BTC");
-	account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "BTC");
+	account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(1.0), "ToLong", btcContract);
+	account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", btcContract);
 	account.addRobot("Strat", {"Entry", "Exit"});
 	account.start("Strat");
 
 	for (tse::BidAskTick const& tick : ticks) {
-		market.pushBidAsk("BTC", tick);
+		market.pushBidAsk(btcContract, tick);
 	}
 
 	tse::Summary const summary {account.getSummary()};
@@ -106,7 +106,7 @@ namespace {
 		return [model]
 		(
 			tse::Storage const& storage,
-			std::string const&,
+			TseContractHandle,
 			tse::BidAskTick const& tick
 		) -> bool
 		{

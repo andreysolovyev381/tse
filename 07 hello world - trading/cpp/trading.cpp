@@ -47,16 +47,16 @@ namespace {
 	// example 02 stand here for that subscription.
 	struct MarketDataClient final {
 
-		tse::Market const& market;
-		std::string const  symbol;
-		Broker&            broker;
+		tse::Market const&   market;
+		tse::Contract const& contract;
+		Broker&              broker;
 
 		std::size_t replay(std::vector<tse::OhlcvTick> const& subscription) const &
 		{
 			for (tse::OhlcvTick const& bar : subscription) {
 				broker.lastPrice = bar.close;
 				broker.lastTsNanoseconds = bar.tsNanoseconds;
-				market.pushOhlcv(symbol, bar);
+				market.pushOhlcv(contract, bar);
 			}
 			return subscription.size();
 		}
@@ -69,9 +69,9 @@ int main()
 	std::vector<tse::OhlcvTick> const rows {helpers::loadAapl()};
 	Broker broker {0.0, 0, 0u, 0u};
 
-	tse::Account account {"AAPL", tse::StorageRegime::mem};
+	tse::Account account {"AAPL", tse::StorageRegime::mem, "USD"};
 	tse::setLogLevel(tse::LogLevel::none);
-	tse::Market const market {account.createMarket("MD", tse::MdType::ohlcv)};
+	tse::Market const market {"MD", tse::MdType::ohlcv, "USD"};
 	// Example 02 runs this very strategy against the built-in Simulator. Going live means the broker, not the
 	// engine, decides how an order fills, so the Simulator gives way to a custom execution - and that is the
 	// only change on this end.
@@ -87,7 +87,7 @@ int main()
 			8, -1
 		)
 	};
-	account.addContract("AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000);
+	tse::Contract const aaplContract {"AAPL", 1, tse::Instrument::equity, tse::Underlying::undefined, tse::Venue::undefined, 100000, "USD"};
 
 	// MACD is the distance between a fast and a slow average of the close: it is positive while the recent
 	// days are stronger than the older ones, and negative when they fade. The averages are meaningless until
@@ -97,8 +97,8 @@ int main()
 		slow {26};
 	tse::InputProcessor const macd
 	{
-		[alphaFast {2.0 / (fast + 1)}, alphaSlow {2.0 / (slow + 1)}, slow, emaFast {0.0}, emaSlow {0.0}, seeded {false}]
-		(tse::Storage const& storage, std::string const&, tse::OhlcvTick const& tick) mutable -> bool
+		[alphaFast {2.0 / (fast + 1)}, alphaSlow {2.0 / (slow + 1)}, emaFast {0.0}, emaSlow {0.0}, seeded {false}]
+		(tse::Storage const& storage, TseContractHandle, tse::OhlcvTick const& tick) mutable -> bool
 		{
 			emaFast = seeded ? emaFast + alphaFast * (tick.close - emaFast) : tick.close;
 			emaSlow = seeded ? emaSlow + alphaSlow * (tick.close - emaSlow) : tick.close;
@@ -107,24 +107,24 @@ int main()
 			return storage.size() >= static_cast<std::size_t>(slow);
 		}
 	};
-	account.addInputOhlcv("MACD", slow, tse::Duration::days, macd, market, {"AAPL"});
+	account.addInputOhlcv("MACD", slow, tse::Duration::days, macd, market, {aaplContract});
 	// Buy 100 shares once the momentum turns positive and sell the whole position when it turns negative.
 	account.addPatternThreshold("ToLong", tse::Duration::days, {"MACD"}, tse::Cmp::ge, 0.0);
 	account.addPatternThreshold("ToShort", tse::Duration::days, {"MACD"}, tse::Cmp::lt, 0.0);
-	account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", "AAPL");
-	account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "AAPL");
+	account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(100.0), "ToLong", aaplContract);
+	account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", aaplContract);
 	account.addRobot("Strat", {"Entry", "Exit"});
 	account.start("Strat");
 	// A custom execution is started and stopped by whoever created it; the engine never does it for you.
 	brokerExecution.start();
 
-	MarketDataClient const client {market, "AAPL", broker};
+	MarketDataClient const client {market, aaplContract, broker};
 	std::size_t const bars {client.replay(rows)};
 
 	brokerExecution.stop();
 
 	tse::Summary const summary {account.getSummary()};
-	tse::PositionState const position {account.getPositionState("AAPL")};
+	tse::PositionState const position {account.getPositionState(aaplContract)};
 	std::printf
 	(
 		"go live: bars=%zu orders=%zu fills=%zu executed=%d netProfit=%.4f trades=%lld finalQuantity=%.1f\n",
@@ -134,7 +134,7 @@ int main()
 		brokerExecution.getCount(),
 		summary.totalNetProfit,
 		static_cast<long long>(summary.totalNumberOfTrades),
-		position.quantity
+		position.realizedQuantity
 	);
 	return 0;
 }

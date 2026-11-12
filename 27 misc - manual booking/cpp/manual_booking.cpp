@@ -1,9 +1,23 @@
 #include "tse_helpers.hpp"
 
 #include <cstdio>
+#include <map>
 #include <string>
+#include <utility>
 
 namespace {
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
 
 	tse::Retained makeManualTrade
 	(
@@ -20,9 +34,9 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
-	tse::Account account {"ManualBooking", tse::StorageRegime::mem};
-	account.addContract("TSLA", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::NASDAQ, 100000);
-	account.portfolioAddContract("TSLA");
+	tse::Account account {"ManualBooking", tse::StorageRegime::mem, "USD"};
+	recordContract("TSLA", tse::Contract {"TSLA", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::NASDAQ, 100000, "USD"});
+	account.portfolioAddContract(contractOf("TSLA"));
 
 	// Fills the engine never placed - a phone order, another desk - are booked by hand:
 	// the booking moves the position and returns the P&L the closing part realised.
@@ -44,8 +58,8 @@ int main()
 	};
 	double const exposureBookedPL {account.bookTradeWithExposure(exposureTrade, contractExposure, portfolioExposure)};
 
-	tse::PositionState const finalState {account.getPositionState("TSLA")};
-	std::printf("positionMovingBookedPL=%.4f exposureBookedPL=%.4f finalQuantity=%.1f\n", positionMovingBookedPL, exposureBookedPL, finalState.quantity);
+	tse::PositionState const finalState {account.getPositionState(contractOf("TSLA"))};
+	std::printf("positionMovingBookedPL=%.4f exposureBookedPL=%.4f finalQuantity=%.1f\n", positionMovingBookedPL, exposureBookedPL, finalState.realizedQuantity);
 	return 0;
 }
 
@@ -63,7 +77,7 @@ namespace {
 		tse::Retained trade;
 		trade.tsNanoseconds = ts;
 		trade.symbol = "TSLA";
-		trade.contractId = 0;
+		trade.contract = contractOf("TSLA").handle();
 		trade.clientOrderId = clientOrderId;
 		trade.brokerOrderId = std::move(clientOrderId);
 		trade.ruleLabel = "Manual";

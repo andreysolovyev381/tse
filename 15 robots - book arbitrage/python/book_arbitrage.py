@@ -11,23 +11,23 @@ _message_counter = {"value": 0}
 
 def main():
     account = H.account("BookArbitrage", tse.StorageRegime.Mem, tse.LogLevel.Off)
-    book_mkt_a = account.create_market("book A", tse.MdType.Book)
-    book_mkt_b = account.create_market("book B", tse.MdType.Book)
-    price_mkt = account.create_market("price C", tse.MdType.Trade)
+    book_mkt_a = tse.Market("book A", tse.MdType.Book, "USD")
+    book_mkt_b = tse.Market("book B", tse.MdType.Book, "USD")
+    price_mkt = tse.Market("price C", tse.MdType.Trade, "USD")
     account.create_simulator("sim", H.simulator_options(), 64, -1)
-    account.add_contract("BOOKA", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000)
-    account.add_contract("BOOKB", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000)
-    account.add_contract("TRADEC", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000)
-    book_a = account.create_book("BOOKA", tse.BookLevelKind.L2)
-    book_b = account.create_book("BOOKB", tse.BookLevelKind.L3)
+    booka_contract = tse.Contract("BOOKA", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000, "USD", lib_path=H.LIB_PATH)
+    bookb_contract = tse.Contract("BOOKB", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000, "USD", lib_path=H.LIB_PATH)
+    tradec_contract = tse.Contract("TRADEC", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.Undefined, 50000, "USD", lib_path=H.LIB_PATH)
+    book_a = account.create_book(booka_contract, tse.BookLevelKind.L2)
+    book_b = account.create_book(bookb_contract, tse.BookLevelKind.L3)
 
     book_a.apply(new_order(1000000, tse.Side.Long, 99.95, 6.0))
     book_a.apply(new_order(2000000, tse.Side.Short, 100.05, 6.0))
     book_b.apply(new_order(3000000, tse.Side.Long, 99.95, 6.0))
     book_b.apply(new_order(4000000, tse.Side.Short, 100.05, 6.0))
 
-    account.add_input_book_imbalance("ImbA", 4, tse.Duration.Nanoseconds, book_a, book_mkt_a, ["BOOKA"])
-    account.add_input_book_imbalance("ImbB", 4, tse.Duration.Nanoseconds, book_b, book_mkt_b, ["BOOKB"])
+    account.add_input_book_imbalance("ImbA", 4, tse.Duration.Nanoseconds, book_a, book_mkt_a, [booka_contract])
+    account.add_input_book_imbalance("ImbB", 4, tse.Duration.Nanoseconds, book_b, book_mkt_b, [bookb_contract])
 
     # The same asset is quoted on two venues. Neither book's imbalance is a signal on its own:
     # the strategy waits for the two to disagree and bets that the disagreement closes.
@@ -57,13 +57,13 @@ def main():
     )
 
     # The signal is read off the two books, but the position is taken in a third, liquid contract.
-    account.add_rule_market("EnterShortC", tse.RuleType.Entry, enter_short_params, "SpreadEnterShort", "TRADEC")
-    account.add_rule_market("ExitShortC", tse.RuleType.Exit, exit_short_params, "SpreadExit", "TRADEC")
-    account.add_rule_market("EnterLongC", tse.RuleType.Entry, enter_long_params, "SpreadEnterLong", "TRADEC")
-    account.add_rule_market("ExitLongC", tse.RuleType.Exit, exit_long_params, "SpreadExit", "TRADEC")
+    account.add_rule_market("EnterShortC", tse.RuleType.Entry, enter_short_params, "SpreadEnterShort", tradec_contract)
+    account.add_rule_market("ExitShortC", tse.RuleType.Exit, exit_short_params, "SpreadExit", tradec_contract)
+    account.add_rule_market("EnterLongC", tse.RuleType.Entry, enter_long_params, "SpreadEnterLong", tradec_contract)
+    account.add_rule_market("ExitLongC", tse.RuleType.Exit, exit_long_params, "SpreadExit", tradec_contract)
 
     account.add_robot("Robot", ["EnterShortC", "ExitShortC", "EnterLongC", "ExitLongC"])
-    account.portfolio_subscribe(price_mkt, "TRADEC")
+    account.portfolio_subscribe(price_mkt, tradec_contract)
     account.start("Robot")
 
     targets_a = [0.125, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0]
@@ -77,11 +77,11 @@ def main():
 
     for i in range(len(targets_a)):
         step = i + 1
-        book_mkt_a.push_book_by_name(
-            "BOOKA", book_step(state_a, targets_a[i], 99.95, 100.05, base * (2 * step + 1)))
-        book_mkt_b.push_book_by_name(
-            "BOOKB", book_step(state_b, targets_b[i], 99.95, 100.05, base * (2 * step + 1) + q_off))
-        price_mkt.push_trade_by_name("TRADEC", trade_tick(base * (2 * step + 1) + half, prices_c[i]))
+        book_mkt_a.push_book(
+            booka_contract, book_step(state_a, targets_a[i], 99.95, 100.05, base * (2 * step + 1)))
+        book_mkt_b.push_book(
+            bookb_contract, book_step(state_b, targets_b[i], 99.95, 100.05, base * (2 * step + 1) + q_off))
+        price_mkt.push_trade(tradec_contract, trade_tick(base * (2 * step + 1) + half, prices_c[i]))
 
     summary = account.get_summary()
     account.close()

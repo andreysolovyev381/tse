@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -9,6 +10,19 @@
 namespace {
 
 	std::string const symbol {"BULK"};
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
+
 
 	std::int64_t constexpr base {1000000000LL};
 
@@ -27,7 +41,7 @@ namespace {
 	)
 	{
 		++messageCounter;
-		market.pushBook(symbol, tse::BookMessage {tse::BookMessageKind::new_, tsNanoseconds, messageCounter, messageCounter, marketPrice, tradedQuantity, side});
+		market.pushBook(contractOf(symbol), tse::BookMessage {tse::BookMessageKind::new_, tsNanoseconds, messageCounter, messageCounter, marketPrice, tradedQuantity, side});
 	}
 
 	void pushPrice
@@ -37,7 +51,7 @@ namespace {
 		double const price
 	)
 	{
-		market.pushTrade(symbol, tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
+		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
 	}
 
 	struct Rig final {
@@ -48,34 +62,34 @@ namespace {
 
 	Rig makeRig(std::string label)
 	{
-		tse::Account account {std::move(label), tse::StorageRegime::mem, tse::Currency::usd, -1};
-		tse::Market const signals {account.createMarket("Bulk signals", tse::MdType::book)};
-		tse::Market const prices {account.createMarket("Bulk prices", tse::MdType::trade)};
+		tse::Account account {std::move(label), tse::StorageRegime::mem, "USD", -1};
+		tse::Market signals {"Bulk signals", tse::MdType::book, "USD"};
+		tse::Market prices {"Bulk prices", tse::MdType::trade, "USD"};
 		account.createSimulator("sim", helpers::simulatorConfig(), 64, -1);
-		account.addContract(symbol, 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000);
+		recordContract(symbol, tse::Contract {symbol, 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000, "USD"});
 		account.addInputBook
 		(
 			"BulkOpenSignal", 4, tse::Duration::nanoseconds,
-			[](tse::Storage const& storage, std::string const&, tse::BookMessage const& message) -> bool
+			[](tse::Storage const& storage, TseContractHandle, tse::BookMessage const& message) -> bool
 			{
 				if (message.kind != tse::BookMessageKind::new_) { return false; }
 				if (message.txnSide != tse::Side::long_) { return false; }
 				storage.push(message.tsNanoseconds, message.quantity);
 				return true;
 			},
-			signals, {symbol}, -1
+			signals, {contractOf(symbol)}, -1
 		);
 		account.addInputBook
 		(
 			"BulkExitSignal", 4, tse::Duration::nanoseconds,
-			[](tse::Storage const& storage, std::string const&, tse::BookMessage const& message) -> bool
+			[](tse::Storage const& storage, TseContractHandle, tse::BookMessage const& message) -> bool
 			{
 				if (message.kind != tse::BookMessageKind::new_) { return false; }
 				if (message.txnSide != tse::Side::short_) { return false; }
 				storage.push(message.tsNanoseconds, message.quantity);
 				return true;
 			},
-			signals, {symbol}, -1
+			signals, {contractOf(symbol)}, -1
 		);
 		account.addPatternFormula
 		(
@@ -95,7 +109,7 @@ namespace {
 			},
 			-1
 		);
-		account.addRuleMarket("BulkEntryRule", tse::RuleType::entry, helpers::entryParams(tradedQuantity), "BulkOpenPattern", symbol);
+		account.addRuleMarket("BulkEntryRule", tse::RuleType::entry, helpers::entryParams(tradedQuantity), "BulkOpenPattern", contractOf(symbol));
 		account.addRuleMarket
 		(
 			"BulkRestingExit", tse::RuleType::exit,
@@ -105,12 +119,12 @@ namespace {
 				tse::PriceType::limit, restingLimit, 0.0, 0.0,
 				tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 			},
-			"BulkExitPattern", symbol
+			"BulkExitPattern", contractOf(symbol)
 		);
 		account.addRobot("BulkRobot", {"BulkEntryRule", "BulkRestingExit"});
-		account.portfolioSubscribe(prices, symbol);
+		account.portfolioSubscribe(prices, contractOf(symbol));
 		account.start("BulkRobot");
-		return Rig {std::move(account), signals, prices};
+		return Rig {std::move(account), std::move(signals), std::move(prices)};
 	}
 
 	std::int64_t runCancelSaleScenario()

@@ -6,11 +6,22 @@ import tse_helpers as H
 
 tse = H.tse
 
+DECLARED_CONTRACTS = {}
+
+
+def record_contract(contract_symbol, contract):
+    DECLARED_CONTRACTS[contract_symbol] = contract
+
+
+def contract_of(contract_symbol):
+    return DECLARED_CONTRACTS[contract_symbol]
+
+
 
 def main():
     account = H.account("ManualBooking", tse.StorageRegime.Mem, tse.LogLevel.Off)
-    account.add_contract("TSLA", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.NASDAQ, 100000)
-    account.portfolio_add_contract("TSLA")
+    record_contract("TSLA", tse.Contract("TSLA", 1, tse.Instrument.Equity, tse.Underlying.Equity, tse.Venue.NASDAQ, 100000, "USD", lib_path=H.LIB_PATH))
+    account.portfolio_add_contract(contract_of("TSLA"))
 
     # Fills the engine never placed - a phone order, another desk - are booked by hand:
     # the booking moves the position and returns the P&L the closing part realised.
@@ -26,17 +37,17 @@ def main():
     portfolio_exposure = tse.make_portfolio_exposure(1000.0, 1100.0, 100.0, tse.Side.Long)
     exposure_booked_pl = account.book_trade(exposure_trade, contract_exposure, portfolio_exposure)
 
-    final_state = account.get_position_state("TSLA")
+    final_state = account.get_position_state(contract_of("TSLA"))
     account.close()
 
     print("positionMovingBookedPL={:.4f} exposureBookedPL={:.4f} finalQuantity={:.1f}".format(
-        position_moving_booked_pl, exposure_booked_pl, final_state.quantity))
+        position_moving_booked_pl, exposure_booked_pl, final_state.realizedQuantity))
     return 0
 
 
 def make_manual_trade(client_order_id, price, quantity, txn_side, ts):
     return tse.make_retained(
-        ts, "TSLA", 0,
+        ts, "TSLA", contract_of("TSLA"),
         client_order_id, client_order_id,
         "Manual", "ManualBot",
         ts, ts,

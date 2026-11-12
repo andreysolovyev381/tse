@@ -14,22 +14,22 @@ namespace {
 		tse::StorageRegime regime
 	)
 	{
-		tse::Account account {label, regime};
-		tse::Market const market {account.createMarket("OHLCV", tse::MdType::ohlcv)};
+		tse::Account account {label, regime, "USD"};
+		tse::Market const market {"OHLCV", tse::MdType::ohlcv, "USD"};
 		account.createSimulator("Sim", helpers::simulatorConfig());
-		account.addContract("WTI", 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000);
+		tse::Contract const wtiContract {"WTI", 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000, "USD"};
 		// A short-horizon trend follower on oil futures: three days of price against ten, long above and flat below.
-		account.addInputOhlcv("SMA3", 3, tse::Duration::days, helpers::makeSma(3), market, {"WTI"});
-		account.addInputOhlcv("SMA10", 10, tse::Duration::days, helpers::makeSma(10), market, {"WTI"});
+		account.addInputOhlcv("SMA3", 3, tse::Duration::days, helpers::makeSma(3), market, {wtiContract});
+		account.addInputOhlcv("SMA10", 10, tse::Duration::days, helpers::makeSma(10), market, {wtiContract});
 		account.addPatternCrossover("ToLong", tse::Duration::days, {"SMA3", "SMA10"}, tse::Cmp::ge);
 		account.addPatternCrossover("ToShort", tse::Duration::days, {"SMA3", "SMA10"}, tse::Cmp::lt);
-		account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(580.0), "ToLong", "WTI");
-		account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", "WTI");
+		account.addRuleMarket("Entry", tse::RuleType::entry, helpers::entryParams(580.0), "ToLong", wtiContract);
+		account.addRuleMarket("Exit", tse::RuleType::exit, helpers::exitParams(), "ToShort", wtiContract);
 		account.addRobot("Strat", {"Entry", "Exit"});
 		account.start("Strat");
 		std::vector<tse::OhlcvTick> const ticks {tse::Account::loadOhlcvCsv(helpers::dataPath("WTI_OHLCVminute_sept2016.csv"))};
 		for (tse::OhlcvTick const& tick : ticks) {
-			market.pushOhlcv("WTI", tick);
+			market.pushOhlcv(wtiContract, tick);
 		}
 		return account.getSummary();
 	}

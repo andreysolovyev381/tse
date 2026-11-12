@@ -8,22 +8,22 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
-	tse::Account account {"RiskManagementExternalTools BracketFixed", tse::StorageRegime::mem};
+	tse::Account account {"RiskManagementExternalTools BracketFixed", tse::StorageRegime::mem, "USD"};
 	std::vector<tse::OhlcvTick> const ticks
 		{tse::Account::loadOhlcvCsv(helpers::dataPath("WTI_OHLCVminute_sept2016.csv"))};
 
-	tse::Market const market {account.createMarket("OHLCV", tse::MdType::ohlcv)};
+	tse::Market const market {"OHLCV", tse::MdType::ohlcv, "USD"};
 	account.createSimulator("Sim", helpers::simulatorConfig(), 10, -1);
-	account.addContract("WTI", 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000);
+	tse::Contract const wtiContract {"WTI", 1, tse::Instrument::future, tse::Underlying::commodity, tse::Venue::undefined, 100000, "USD"};
 
-	account.addInputOhlcv("WTI SMA fast", 3, tse::Duration::days, helpers::makeSma(3), market, {"WTI"});
-	account.addInputOhlcv("WTI SMA slow", 10, tse::Duration::days, helpers::makeSma(10), market, {"WTI"});
+	account.addInputOhlcv("WTI SMA fast", 3, tse::Duration::days, helpers::makeSma(3), market, {wtiContract});
+	account.addInputOhlcv("WTI SMA slow", 10, tse::Duration::days, helpers::makeSma(10), market, {wtiContract});
 	account.addPatternCrossover("PatternToLong", tse::Duration::days, {"WTI SMA fast", "WTI SMA slow"}, tse::Cmp::ge);
 
 	// Buy 580 lots of crude as soon as the three-day average climbs above the ten-day one.
 	tse::LegDescriptor const entry
 	{
-		"WTI",
+		wtiContract.handle(),
 		tse::QuantityMode::fixed,
 		580.0,
 		tse::PriceType::market,
@@ -50,7 +50,7 @@ int main()
 	account.start("Bracket robot");
 
 	for (tse::OhlcvTick const& tick : ticks) {
-		market.pushOhlcv("WTI", tick);
+		market.pushOhlcv(wtiContract, tick);
 	}
 
 	tse::Summary const summary {account.getSummary()};

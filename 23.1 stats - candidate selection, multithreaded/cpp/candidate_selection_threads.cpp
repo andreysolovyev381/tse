@@ -59,8 +59,8 @@ int main()
 			// of the machine. Every row of the two score matrices is compared bit for bit, except the
 			// thompson_sampling column, which is random by design, so only where it is NaN must agree.
 			tse::ExPost const
-				oneThread {account.createExPost(tse::Duration::days, -1, 5, 1u)},
-				allCores {account.createExPost(tse::Duration::days, -1, 5, helpers::hardwareThreads())};
+				oneThread {account.createExPost(tse::Duration::days, -1, 5, 1u, tse::EmptiesMode::skip)},
+				allCores {account.createExPost(tse::Duration::days, -1, 5, helpers::hardwareThreads(), tse::EmptiesMode::skip)};
 			std::pair<std::vector<std::int64_t>, std::vector<float>> const
 				single {oneThread.featureMomentum(0)},
 				momentum {allCores.featureMomentum(0)};
@@ -74,7 +74,7 @@ int main()
 				featureMatrix[idx * paramCount + p] = momentum.second[(buckets - 1u) * paramCount + p];
 			}
 		},
-		tse::Currency::usd
+		"USD"
 	)};
 
 	std::vector<float> labels(candidateCount, 0.0f);

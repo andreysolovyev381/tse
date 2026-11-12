@@ -4,12 +4,26 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
 
 	std::string const symbol {"MMFLOW"};
+
+	std::map<std::string, tse::Contract> declaredContracts;
+
+	inline auto const recordContract = [](std::string const& contractSymbol, tse::Contract contract) -> void
+	{
+		declaredContracts.insert_or_assign(contractSymbol, std::move(contract));
+	};
+
+	inline auto const contractOf = [](std::string const& contractSymbol) -> tse::Contract const&
+	{
+		return declaredContracts.at(contractSymbol);
+	};
 
 	std::int64_t constexpr
 		quietGapNanoseconds {10000000000LL},
@@ -104,12 +118,12 @@ int main()
 		defensiveSize {2.0},
 		inventoryCap {12.0};
 
-	tse::Account account {"MarketMakerAmendExample", tse::StorageRegime::mem};
+	tse::Account account {"MarketMakerAmendExample", tse::StorageRegime::mem, "USD"};
 	tse::Market const
-		flowMkt {account.createMarket("client flow", tse::MdType::book)},
-		printMkt {account.createMarket("prints", tse::MdType::trade)};
+		flowMkt {"client flow", tse::MdType::book, "USD"},
+		printMkt {"prints", tse::MdType::trade, "USD"};
 	account.createSimulator("sim", helpers::simulatorConfig(), 64, -1);
-	account.addContract(symbol, 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 10000);
+	recordContract(symbol, tse::Contract {symbol, 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 10000, "USD"});
 
 	FlowState flow {0.0, 0u, 0u, 0, tse::Side::undefined, tse::Side::undefined, false, false, false};
 	QuoteState quote {0u, 1u, 0u, 0u, 0u};
@@ -119,7 +133,7 @@ int main()
 	account.addInputBook
 	(
 		"ClientFlow", 4, tse::Duration::nanoseconds,
-		[&flow](tse::Storage const& storage, std::string const&, tse::BookMessage const& message) -> bool
+		[&flow](tse::Storage const& storage, TseContractHandle, tse::BookMessage const& message) -> bool
 		{
 			if (message.kind != tse::BookMessageKind::executed) { return false; }
 			double const average
@@ -138,7 +152,7 @@ int main()
 			storage.push(message.tsNanoseconds, message.quantity);
 			return true;
 		},
-		flowMkt, {symbol}
+		flowMkt, {contractOf(symbol)}
 	);
 
 	// One quote lives at a time and the maker knows it by its client order id: a cancel drops
@@ -190,8 +204,8 @@ int main()
 		"InventoryFull", tse::Duration::nanoseconds, {"ClientFlow"},
 		[&account, inventoryCap](std::string const&, std::int64_t, double, tse::SignalOrder&) -> bool
 		{
-			tse::PositionState const state {account.getPositionState(symbol)};
-			return state.side == tse::Side::long_ and state.quantity >= inventoryCap;
+			tse::PositionState const state {account.getPositionState(contractOf(symbol))};
+			return state.realizedSide == tse::Side::long_ and state.combinedQuantity >= inventoryCap;
 		}
 	);
 
@@ -207,11 +221,11 @@ int main()
 			tse::PriceType::limit, quotePrice, 0.0, 0.0,
 			quoteSide, tse::Side::neutral, tse::Tif::day, 10
 		},
-		"QuoteIsGone", symbol
+		"QuoteIsGone", contractOf(symbol)
 	);
-	account.addRuleCancel("PullQuote", symbol, 0.0, 0.0, "SweepHit");
-	account.addRuleReplace("StepAway", symbol, defensiveSize, stepAwayPrice, "SameSideRun");
-	account.addRuleModify("BackToFullSize", symbol, fullSize, 0.0, "QuietGap");
+	account.addRuleCancel("PullQuote", contractOf(symbol), 0.0, 0.0, "SweepHit");
+	account.addRuleReplace("StepAway", contractOf(symbol), defensiveSize, stepAwayPrice, "SameSideRun");
+	account.addRuleModify("BackToFullSize", contractOf(symbol), fullSize, 0.0, "QuietGap");
 	account.addRuleMarket
 	(
 		"Unwind", tse::RuleType::exit,
@@ -221,21 +235,21 @@ int main()
 			tse::PriceType::market, 0.0, 0.0, 0.0,
 			tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 		},
-		"InventoryFull", symbol
+		"InventoryFull", contractOf(symbol)
 	);
 
 	account.addRobot("AmendingMaker", {"RestQuote", "PullQuote", "StepAway", "BackToFullSize", "Unwind"});
-	account.portfolioSubscribe(printMkt, symbol);
+	account.portfolioSubscribe(printMkt, contractOf(symbol));
 	account.start("AmendingMaker");
 
 	std::vector<ClientTrade> const clientFlow {loadClientFlow()};
 	std::uint64_t messageId {0};
 	for (ClientTrade const& trade : clientFlow) {
 		++messageId;
-		flowMkt.pushBook(symbol, executedMessage(trade, messageId));
+		flowMkt.pushBook(contractOf(symbol), executedMessage(trade, messageId));
 		printMkt.pushTrade
 		(
-			symbol,
+			contractOf(symbol),
 			tse::TradeTick {trade.tsNanoseconds + printLagNanoseconds, trade.price, trade.quantity, tse::Side::trade}
 		);
 	}

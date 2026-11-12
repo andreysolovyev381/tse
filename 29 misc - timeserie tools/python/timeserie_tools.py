@@ -43,12 +43,30 @@ def main():
     head_bounds = tse.head(filtered_stamps, filtered_closes, n=5, lib_path=H.LIB_PATH)
     tail_bounds = tse.tail(filtered_stamps, filtered_closes, n=5, lib_path=H.LIB_PATH)
 
+    # A count split cuts the series into segments of equal population rather than of equal
+    # elapsed time: five trading days each, the last segment holding whatever is left over.
+    weeks = tse.split_by_count_scalar(filtered_stamps, filtered_closes, 5, lib_path=H.LIB_PATH)
+
+    # An inner join keeps what two series share, which is how one series is intersected with
+    # another; each side comes back with its own length, so both are read separately.
+    (shared_stamps, _shared_left), (_shared_right_stamps, _shared_right) = tse.join_scalar(
+        tse.JoinKind.INNER, stamps, closes, filtered_stamps, filtered_closes, lib_path=H.LIB_PATH
+    )
+
+    # A timestamp crosses between text, nanoseconds and the calendar through three calls.
+    mid_year = tse.timestamp_parse("%Y-%m-%d", "2010-07-01", lib_path=H.LIB_PATH)
+    first_day = tse.timestamp_format(filtered_stamps[0], "%Y-%m-%d", lib_path=H.LIB_PATH)
+    parts = tse.timestamp_components(filtered_stamps[0], lib_path=H.LIB_PATH)
+
     os.remove(filtered_path)
 
     print("rows={} window2010={} head=({},{}) tail=({},{})".format(
         len(stamps), len(window_stamps),
         head_bounds[0], head_bounds[1],
         tail_bounds[0], tail_bounds[1]))
+    print("weeks={} shared={} midYear={} firstDay={} parts={}-{:02d}-{:02d}".format(
+        len(weeks), len(shared_stamps), mid_year, first_day,
+        parts.years, parts.months, parts.days))
     return 0
 
 

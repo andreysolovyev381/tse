@@ -38,26 +38,27 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
-	tse::Account account {"BookArbitrage", tse::StorageRegime::mem};
+	tse::Account account {"BookArbitrage", tse::StorageRegime::mem, "USD"};
 	tse::Market const
-	bookMktA {account.createMarket("book A", tse::MdType::book)},
-	bookMktB {account.createMarket("book B", tse::MdType::book)},
-	priceMkt {account.createMarket("price C", tse::MdType::trade)};
+	bookMktA {"book A", tse::MdType::book, "USD"},
+	bookMktB {"book B", tse::MdType::book, "USD"},
+	priceMkt {"price C", tse::MdType::trade, "USD"};
 	account.createSimulator("sim", helpers::simulatorConfig(), 64, -1);
-	account.addContract("BOOKA", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000);
-	account.addContract("BOOKB", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000);
-	account.addContract("TRADEC", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000);
+	tse::Contract const
+		bookaContract {"BOOKA", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000, "USD"},
+		bookbContract {"BOOKB", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000, "USD"},
+		tradecContract {"TRADEC", 1, tse::Instrument::equity, tse::Underlying::equity, tse::Venue::undefined, 50000, "USD"};
 	tse::Book const
-	bookA {account.createBook("BOOKA", tse::BookLevelKind::l2)},
-	bookB {account.createBook("BOOKB", tse::BookLevelKind::l3)};
+	bookA {account.createBook(bookaContract, tse::BookLevelKind::l2)},
+	bookB {account.createBook(bookbContract, tse::BookLevelKind::l3)};
 
 	bookA.apply(newOrder(1000000LL, tse::Side::long_, 99.95, 6.0));
 	bookA.apply(newOrder(2000000LL, tse::Side::short_, 100.05, 6.0));
 	bookB.apply(newOrder(3000000LL, tse::Side::long_, 99.95, 6.0));
 	bookB.apply(newOrder(4000000LL, tse::Side::short_, 100.05, 6.0));
 
-	account.addInputBookImbalance("ImbA", 4, tse::Duration::nanoseconds, bookA, bookMktA, {"BOOKA"});
-	account.addInputBookImbalance("ImbB", 4, tse::Duration::nanoseconds, bookB, bookMktB, {"BOOKB"});
+	account.addInputBookImbalance("ImbA", 4, tse::Duration::nanoseconds, bookA, bookMktA, {bookaContract});
+	account.addInputBookImbalance("ImbB", 4, tse::Duration::nanoseconds, bookB, bookMktB, {bookbContract});
 
 	// The same asset is quoted on two venues. Neither book's imbalance is a signal on its own:
 	// the strategy waits for the two to disagree and bets that the disagreement closes.
@@ -92,13 +93,13 @@ int main()
 	};
 
 	// The signal is read off the two books, but the position is taken in a third, liquid contract.
-	account.addRuleMarket("EnterShortC", tse::RuleType::entry, enterShortParams, "SpreadEnterShort", "TRADEC");
-	account.addRuleMarket("ExitShortC", tse::RuleType::exit, exitShortParams, "SpreadExit", "TRADEC");
-	account.addRuleMarket("EnterLongC", tse::RuleType::entry, enterLongParams, "SpreadEnterLong", "TRADEC");
-	account.addRuleMarket("ExitLongC", tse::RuleType::exit, exitLongParams, "SpreadExit", "TRADEC");
+	account.addRuleMarket("EnterShortC", tse::RuleType::entry, enterShortParams, "SpreadEnterShort", tradecContract);
+	account.addRuleMarket("ExitShortC", tse::RuleType::exit, exitShortParams, "SpreadExit", tradecContract);
+	account.addRuleMarket("EnterLongC", tse::RuleType::entry, enterLongParams, "SpreadEnterLong", tradecContract);
+	account.addRuleMarket("ExitLongC", tse::RuleType::exit, exitLongParams, "SpreadExit", tradecContract);
 
 	account.addRobot("Robot", {"EnterShortC", "ExitShortC", "EnterLongC", "ExitLongC"});
-	account.portfolioSubscribe(priceMkt, "TRADEC");
+	account.portfolioSubscribe(priceMkt, tradecContract);
 	account.start("Robot");
 
 	std::vector<double> const
@@ -115,9 +116,9 @@ int main()
 
 	for (std::size_t i {0}; i < targetsA.size(); ++i) {
 		std::int64_t const step {static_cast<std::int64_t>(i) + 1};
-		bookMktA.pushBook("BOOKA", bookStep(stateA, targetsA[i], 99.95, 100.05, base * (2 * step + 1)));
-		bookMktB.pushBook("BOOKB", bookStep(stateB, targetsB[i], 99.95, 100.05, base * (2 * step + 1) + qOff));
-		priceMkt.pushTrade("TRADEC", tradeTick(base * (2 * step + 1) + half, pricesC[i]));
+		bookMktA.pushBook(bookaContract, bookStep(stateA, targetsA[i], 99.95, 100.05, base * (2 * step + 1)));
+		bookMktB.pushBook(bookbContract, bookStep(stateB, targetsB[i], 99.95, 100.05, base * (2 * step + 1) + qOff));
+		priceMkt.pushTrade(tradecContract, tradeTick(base * (2 * step + 1) + half, pricesC[i]));
 	}
 
 	tse::Summary const summary {account.getSummary()};
