@@ -36,13 +36,28 @@ namespace helpers {
 		return static_cast<std::uint32_t>(std::max(1, tse::coreCount()));
 	}
 
+	inline constexpr auto priceOf = [](double const value) -> tse::Price
+	{
+		return tse_finvalue_to_price(tse::finValueFromDouble(value));
+	};
+
+	inline constexpr auto priceValue = [](tse::Price const price) -> double
+	{
+		std::int64_t scaled;
+		if (tse_price_to_finvalue(price, &scaled) != tse_ok) {
+			throw tse::Error {"a price must carry a scale from 0 to 6 and a significand that fits int64_t once scaled to 6 decimals"};
+		}
+		return tse::finValueToDouble(scaled);
+	};
+
 	inline tse::SimulatorConfig simulatorConfig()
 	{
 		return tse::SimulatorConfig
 		{
 			100, 100,
 			tse::OhlcvField::close, tse::OhlcvField::open,
-			tse::BidAskField::bid, tse::BidAskField::ask
+			tse::BidAskField::bid, tse::BidAskField::ask,
+			0, tse::Duration::nanoseconds
 		};
 	}
 
@@ -51,7 +66,7 @@ namespace helpers {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::fixed, quantity,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			tse::Side::long_, tse::Side::neutral, tse::Tif::day, 10
 		};
 	}
@@ -61,7 +76,7 @@ namespace helpers {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::all, 0.0,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 		};
 	}
@@ -92,7 +107,7 @@ namespace helpers {
 			tse::OhlcvTick const& tick
 		) mutable -> bool
 		{
-			storage.push(tick.tsNanoseconds, mean(tick.close));
+			storage.push(mean(priceValue(tick.close)));
 			return storage.size() >= static_cast<std::size_t>(period);
 		};
 	}
@@ -106,7 +121,7 @@ namespace helpers {
 			tse::BidAskTick const& tick
 		) mutable -> bool
 		{
-			storage.push(tick.tsNanoseconds, mean((tick.bid + tick.ask) / 2.0));
+			storage.push(mean((priceValue(tick.bid) + priceValue(tick.ask)) / 2.0));
 			return storage.size() >= static_cast<std::size_t>(period);
 		};
 	}
@@ -126,10 +141,10 @@ namespace helpers {
 			std::chrono::sys_days const date {std::chrono::year {y} / std::chrono::month {static_cast<unsigned>(mo)} / std::chrono::day {static_cast<unsigned>(d)}};
 			tse::OhlcvTick tick;
 			tick.tsNanoseconds = std::chrono::nanoseconds {date.time_since_epoch()}.count();
-			tick.open = open;
-			tick.high = high;
-			tick.low = low;
-			tick.close = close;
+			tick.open = priceOf(open);
+			tick.high = priceOf(high);
+			tick.low = priceOf(low);
+			tick.close = priceOf(close);
 			tick.volume = volume;
 			out.push_back(tick);
 		}
@@ -168,11 +183,11 @@ namespace helpers {
 		for (std::vector<double> const& row : loadCsv(name)) {
 			tse::BidAskTick tick;
 			tick.tsNanoseconds = static_cast<std::int64_t>(row[0]);
-			tick.bid       = row[1];
+			tick.bid       = priceOf(row[1]);
 			tick.bidVolume = row[2];
-			tick.ask       = row[3];
+			tick.ask       = priceOf(row[3]);
 			tick.askVolume = row[4];
-			tick.last      = row[5];
+			tick.last      = priceOf(row[5]);
 			out.push_back(tick);
 		}
 		return out;
@@ -184,7 +199,7 @@ namespace helpers {
 		for (std::vector<double> const& row : loadCsv(name)) {
 			tse::TradeTick tick;
 			tick.tsNanoseconds = static_cast<std::int64_t>(row[0]);
-			tick.price  = row[1];
+			tick.price  = priceOf(row[1]);
 			tick.volume = row[2];
 			tick.side   = side;
 			out.push_back(tick);

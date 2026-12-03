@@ -34,6 +34,10 @@ def hardware_threads():
     return os.cpu_count() or 1
 
 
+def price_of(value):
+    return tse.fin_value_to_price(tse.fin_value_from_double(value, lib_path=LIB_PATH), lib_path=LIB_PATH)
+
+
 def account(label, regime, log):
     acc = tse.Account(label, regime, "USD", lib_path=LIB_PATH)
     acc.set_log_level(log)
@@ -51,7 +55,7 @@ def simulator_options():
 def entry_params(quantity):
     return tse.make_rule_params(
         tse.Quantity.Fixed, quantity,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Long, tse.Side.Neutral, tse.Tif.Day, 10,
     )
 
@@ -59,7 +63,7 @@ def entry_params(quantity):
 def exit_params():
     return tse.make_rule_params(
         tse.Quantity.All, 0.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Short, tse.Side.Long, tse.Tif.Day, 10,
     )
 
@@ -84,7 +88,7 @@ def make_sma(period):
     mean = make_rolling_mean(period)
 
     def processor(storage, contract_id, tick):
-        storage.push(tick.tsNanoseconds, mean(tick.close))
+        storage.push(mean(tse.price_to_float(tick.close)))
         return storage.size() >= period
 
     return processor
@@ -94,7 +98,7 @@ def make_bidask_sma(period):
     mean = make_rolling_mean(period)
 
     def processor(storage, contract_id, tick):
-        storage.push(tick.tsNanoseconds, mean((tick.bid + tick.ask) / 2.0))
+        storage.push(mean((tse.price_to_float(tick.bid) + tse.price_to_float(tick.ask)) / 2.0))
         return storage.size() >= period
 
     return processor
@@ -117,10 +121,10 @@ def load_aapl():
             rows.append(
                 tse.TseTickOHLCV(
                     ts_ns,
-                    float(parts[col["AAPL.Open"]]),
-                    float(parts[col["AAPL.High"]]),
-                    float(parts[col["AAPL.Low"]]),
-                    float(parts[col["AAPL.Close"]]),
+                    price_of(float(parts[col["AAPL.Open"]])),
+                    price_of(float(parts[col["AAPL.High"]])),
+                    price_of(float(parts[col["AAPL.Low"]])),
+                    price_of(float(parts[col["AAPL.Close"]])),
                     float(parts[col["AAPL.Volume"]]),
                 )
             )
@@ -141,13 +145,13 @@ def load_csv(name):
 
 def load_bidask(name):
     return [
-        tse.TseTickBidAsk(int(r[0]), r[1], r[2], r[3], r[4], r[5])
+        tse.TseTickBidAsk(int(r[0]), price_of(r[1]), r[2], price_of(r[3]), r[4], price_of(r[5]))
         for r in load_csv(name)
     ]
 
 
 def load_trades(name, side):
     return [
-        tse.TseTickTrade(int(r[0]), r[1], r[2], int(side))
+        tse.TseTickTrade(int(r[0]), price_of(r[1]), r[2], int(side))
         for r in load_csv(name)
     ]

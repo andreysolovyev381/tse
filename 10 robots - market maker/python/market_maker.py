@@ -18,7 +18,7 @@ def is_every_second_client_order(state):
 def new_order(ts_nanoseconds, side, price, quantity):
     _message_counter["value"] += 1
     ident = _message_counter["value"]
-    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, price, quantity, side)
+    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, 0, price, quantity, side)
 
 
 def trade_tick(ts_nanoseconds, price):
@@ -32,13 +32,13 @@ def trade_tick(ts_nanoseconds, price):
 def signal_params(price_type, txn_side, pos_side):
     return tse.make_rule_params(
         tse.Quantity.Undefined, 0.0,
-        price_type, 0.0, 0.0, 0.0,
+        price_type, tse.make_price(0, 0), 0.0, 0.0,
         txn_side, pos_side, tse.Tif.Day, 10,
     )
 
 
 def main():
-    order_price = 100.0
+    order_price = tse.make_price(100, 0)
     order_quantity = 5.0
     upper_threshold = 15.0
     lower_threshold = 0.0
@@ -57,7 +57,7 @@ def main():
         if message.txnSide != tse.Side.Short:
             return False
         state["order_count"] += 1
-        storage.push(message.tsNanoseconds, message.quantity)
+        storage.push(message.quantity)
         return True
 
     def client_buys(storage, contract_id, message):
@@ -66,7 +66,7 @@ def main():
         if message.txnSide != tse.Side.Long:
             return False
         state["order_count"] += 1
-        storage.push(message.tsNanoseconds, message.quantity)
+        storage.push(message.quantity)
         return True
 
     account.add_input_book("ClientSells", 4, tse.Duration.Nanoseconds, client_sells, book_mkt, [mmtest_contract])

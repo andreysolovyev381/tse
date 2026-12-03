@@ -24,12 +24,12 @@ HUGE_COOLDOWN = 1000000000000000
 DRAIN_OFFSET = 100000000
 
 ENTRY_QUANTITY = 10.0
-ENTRY_PRICE = 100.0
-EXIT_PRICE = 110.0
+ENTRY_PRICE = tse.make_price(100, 0)
+EXIT_PRICE = tse.make_price(110, 0)
 
 
 def price_processor(storage, contract_id, tick):
-    storage.push(tick.tsNanoseconds, tick.price)
+    storage.push(tse.price_to_float(tick.price))
     return True
 
 

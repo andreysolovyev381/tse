@@ -39,7 +39,7 @@ namespace {
 			tse::TradeTick const& tick
 		) -> bool
 		{
-			storage.push(tick.tsNanoseconds, tick.price);
+			storage.push(helpers::priceValue(tick.price));
 			return true;
 		};
 	}
@@ -69,7 +69,7 @@ namespace {
 	(
 		tse::Market const& market,
 		std::int64_t const tsNanoseconds,
-		double const price
+		tse::Price const price
 	)
 	{
 		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
@@ -94,7 +94,7 @@ namespace {
 			tse::RuleParams
 			{
 				tse::QuantityMode::fixed, 10.0,
-				tse::PriceType::limit, 99.0, 0.0, 0.0,
+				tse::PriceType::limit, tse::Price {99, 0}, 0.0, 0.0,
 				tse::Side::long_, tse::Side::neutral, tse::Tif::day, 10
 			},
 			"EnterAt", contractOf(symbol)
@@ -102,19 +102,19 @@ namespace {
 		// Three ways to change your mind about an order already resting at the venue: withdraw it,
 		// shrink it, or pull it and post a fresh one at a different price.
 		if (kind == AmendKind::cancel) {
-			rig.account.addRuleCancel("Amend", contractOf(symbol), 10.0, 10.0, "AmendAt");
+			rig.account.addRuleCancel("Amend", contractOf(symbol), 10.0, tse::Price {10, 0}, "AmendAt");
 		}
 		if (kind == AmendKind::modify) {
-			rig.account.addRuleModify("Amend", contractOf(symbol), 4.0, 99.0, "AmendAt");
+			rig.account.addRuleModify("Amend", contractOf(symbol), 4.0, tse::Price {99, 0}, "AmendAt");
 		}
 		if (kind == AmendKind::replace) {
-			rig.account.addRuleReplace("Amend", contractOf(symbol), 4.0, 98.0, "AmendAt");
+			rig.account.addRuleReplace("Amend", contractOf(symbol), 4.0, tse::Price {98, 0}, "AmendAt");
 		}
 		rig.account.addRobot("AmendRobot", {"Enter", "Amend"});
 		rig.account.start("AmendRobot");
 
-		pushPrice(rig.market, enterCheckPoint, 100.0);
-		pushPrice(rig.market, amendCheckPoint, 100.0);
+		pushPrice(rig.market, enterCheckPoint, tse::Price {100, 0});
+		pushPrice(rig.market, amendCheckPoint, tse::Price {100, 0});
 		return rig.account.getPositionState(contractOf(symbol)).combinedQuantity;
 	}
 
@@ -138,11 +138,11 @@ namespace {
 		rig.account.addRobot("OcoRobot", {"Enter", "OCO"});
 		rig.account.start("OcoRobot");
 
-		pushPrice(rig.market, enterCheckPoint, 100.0);
-		pushPrice(rig.market, 1200000000LL, 100.0);
-		pushPrice(rig.market, amendCheckPoint, 100.0);
-		pushPrice(rig.market, 3000000000LL, 97.0);
-		pushPrice(rig.market, 4000000000LL, 97.0);
+		pushPrice(rig.market, enterCheckPoint, tse::Price {100, 0});
+		pushPrice(rig.market, 1200000000LL, tse::Price {100, 0});
+		pushPrice(rig.market, amendCheckPoint, tse::Price {100, 0});
+		pushPrice(rig.market, 3000000000LL, tse::Price {97, 0});
+		pushPrice(rig.market, 4000000000LL, tse::Price {97, 0});
 
 		return rig.account.getSummary();
 	}

@@ -24,9 +24,9 @@ def main():
     ema = {"fast": None, "slow": None}
 
     def macd(storage, contract_id, tick):
-        ema["fast"] = tick.close if ema["fast"] is None else ema["fast"] + alpha_fast * (tick.close - ema["fast"])
-        ema["slow"] = tick.close if ema["slow"] is None else ema["slow"] + alpha_slow * (tick.close - ema["slow"])
-        storage.push(tick.tsNanoseconds, ema["fast"] - ema["slow"])
+        ema["fast"] = tse.price_to_float(tick.close) if ema["fast"] is None else ema["fast"] + alpha_fast * (tse.price_to_float(tick.close) - ema["fast"])
+        ema["slow"] = tse.price_to_float(tick.close) if ema["slow"] is None else ema["slow"] + alpha_slow * (tse.price_to_float(tick.close) - ema["slow"])
+        storage.push(ema["fast"] - ema["slow"])
         return storage.size() >= slow
 
     account.add_input_ohlcv("MACD", slow, tse.Duration.Days, macd, market, [aapl_contract])

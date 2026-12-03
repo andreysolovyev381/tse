@@ -39,7 +39,7 @@ def load_price_rows(name):
             if not line:
                 continue
             cells = line.split(",")
-            rows.append([float(cell) for cell in cells[1:]])
+            rows.append([tse.price_from_text(cell) for cell in cells[1:]])
     return rows
 
 
@@ -51,7 +51,7 @@ def load_leg_prices(name, legs):
 
 
 def price_processor(storage, contract_id, tick):
-    storage.push(tick.tsNanoseconds, tick.price)
+    storage.push(tse.price_to_float(tick.price))
     return True
 
 
@@ -94,10 +94,10 @@ def main():
     # The future carries the directional view, the two puts underneath insure it against a fall
     # and the far call buys back the upside: four legs, one hedged position.
     legs = [
-        {"symbol": "CLF26", "instrument": tse.Instrument.Future, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": 0.0, "exit_price": 0.0},
-        {"symbol": "LO F26 P00045000", "instrument": tse.Instrument.Option, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": 0.0, "exit_price": 0.0},
-        {"symbol": "LO F26 P00044000", "instrument": tse.Instrument.Option, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": 0.0, "exit_price": 0.0},
-        {"symbol": "LO F26 C00060000", "instrument": tse.Instrument.Option, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": 0.0, "exit_price": 0.0},
+        {"symbol": "CLF26", "instrument": tse.Instrument.Future, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
+        {"symbol": "LO F26 P00045000", "instrument": tse.Instrument.Option, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
+        {"symbol": "LO F26 P00044000", "instrument": tse.Instrument.Option, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
+        {"symbol": "LO F26 C00060000", "instrument": tse.Instrument.Option, "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
     ]
     load_leg_prices("multileg_wti_strangle.csv", legs)
 

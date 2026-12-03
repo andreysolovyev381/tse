@@ -58,13 +58,13 @@ def use_gbm(model):
     def processor(storage, contract_id, tick):
         # Book imbalance carries the signal the model was trained on: more volume resting
         # on the bid than on the ask is buying pressure.
-        mid = (tick.bid + tick.ask) / 2.0
-        spread = tick.ask - tick.bid
+        mid = (tse.price_to_float(tick.bid) + tse.price_to_float(tick.ask)) / 2.0
+        spread = tse.price_to_float(tick.ask) - tse.price_to_float(tick.bid)
         denom = tick.bidVolume + tick.askVolume
         imbalance = (tick.bidVolume - tick.askVolume) / denom if denom != 0.0 else 0.0
         features = np.array([[mid, spread, imbalance]], dtype=np.float32)
         prediction = float(model.predict(xgb.DMatrix(features))[0])
-        storage.push(tick.tsNanoseconds, prediction)
+        storage.push(prediction)
         return storage.size() >= 1
 
     return processor

@@ -25,10 +25,11 @@ int main()
 		[alphaFast {2.0 / (fast + 1)}, alphaSlow {2.0 / (slow + 1)}, slow, emaFast {0.0}, emaSlow {0.0}, seeded {false}]
 		(tse::Storage const& storage, TseContractHandle, tse::OhlcvTick const& tick) mutable -> bool
 		{
-			emaFast = seeded ? emaFast + alphaFast * (tick.close - emaFast) : tick.close;
-			emaSlow = seeded ? emaSlow + alphaSlow * (tick.close - emaSlow) : tick.close;
+			double const close {helpers::priceValue(tick.close)};
+			emaFast = seeded ? emaFast + alphaFast * (close - emaFast) : close;
+			emaSlow = seeded ? emaSlow + alphaSlow * (close - emaSlow) : close;
 			seeded = true;
-			storage.push(tick.tsNanoseconds, emaFast - emaSlow);
+			storage.push(emaFast - emaSlow);
 			return storage.size() >= static_cast<std::size_t>(slow);
 		}
 	};

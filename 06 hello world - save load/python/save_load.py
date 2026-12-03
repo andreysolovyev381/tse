@@ -53,7 +53,7 @@ def main():
     H.cleanup(DB_PATH)
     summary = research()
     save_recipe()
-    print('research netProfit={:.4f} trades={}; saved "Strat" to {} (schema v6)'.format(
+    print('research netProfit={:.4f} trades={}; saved "Strat" to {} (schema v7)'.format(
         summary.totalNetProfit, summary.totalNumberOfTrades, DB_PATH))
     return 0
 

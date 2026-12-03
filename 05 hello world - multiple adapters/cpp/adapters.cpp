@@ -35,7 +35,7 @@ int main()
 	std::int64_t ts {1000000000};
 	std::vector<double> const btcMarks {15.0, 20.0, 30.0, 36.0, 42.0};
 	for (double const px : btcMarks) {
-		book.pushBidAsk(btcUsdtContract, tse::BidAskTick {ts, px - 0.05, 1.0, px + 0.05, 1.0, px});
+		book.pushBidAsk(btcUsdtContract, tse::BidAskTick {ts, helpers::priceOf(px - 0.05), 1.0, helpers::priceOf(px + 0.05), 1.0, helpers::priceOf(px)});
 		ts += 1000000000;
 	}
 	for (tse::OhlcvTick const& tick : rows) {
@@ -50,7 +50,7 @@ int main()
 		"multi adapter: AAPL netProfit=%.4f trades=%lld; BTC/USDT marked at %.2f quantity=%.1f\n",
 		summary.totalNetProfit,
 		static_cast<long long>(summary.totalNumberOfTrades),
-		btc.marketPrice,
+		helpers::priceValue(btc.marketPrice),
 		btc.realizedQuantity
 	);
 	return 0;

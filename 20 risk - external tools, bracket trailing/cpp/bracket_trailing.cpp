@@ -26,7 +26,7 @@ int main()
 		tse::QuantityMode::fixed,
 		100.0,
 		tse::PriceType::market,
-		150.0,
+		tse::Price {150, 0},
 		0.0,
 		0.0,
 		tse::TxnType::enter,

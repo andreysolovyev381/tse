@@ -31,11 +31,11 @@ def main():
     # The signal and the trade need not share a contract: a rich Apple says risk is on,
     # a peak in the Bitcoin mid price says the party is over, and the position is taken in oil.
     long_params = tse.make_rule_params(
-        tse.Quantity.Fixed, 10.0, tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Quantity.Fixed, 10.0, tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Long, tse.Side.Neutral, tse.Tif.Day, 10,
     )
     short_params = tse.make_rule_params(
-        tse.Quantity.Fixed, 10.0, tse.Price.Limit, 80.0, 0.0, 0.0,
+        tse.Quantity.Fixed, 10.0, tse.Price.Limit, tse.make_price(80, 0), 0.0, 0.0,
         tse.Side.Short, tse.Side.Long, tse.Tif.Day, 10,
     )
     account.add_rule_market("Entry", tse.RuleType.Entry, long_params, "ToLong", wti_contract)
@@ -70,7 +70,7 @@ def main():
     account.close()
 
     print("netProfit={:.4f} trades={} retained={} wtiMark={:.4f}".format(
-        summary.totalNetProfit, summary.totalNumberOfTrades, len(trades), wti_pos.marketPrice))
+        summary.totalNetProfit, summary.totalNumberOfTrades, len(trades), tse.price_to_float(wti_pos.marketPrice)))
     return 0
 
 

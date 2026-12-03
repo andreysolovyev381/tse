@@ -31,7 +31,7 @@ namespace {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::fixed, quantity,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 		};
 	}
@@ -122,7 +122,7 @@ int main()
 	{
 		[](tse::Storage const& storage, TseContractHandle, tse::OhlcvTick const& tick) -> bool
 		{
-			storage.push(tick.tsNanoseconds, tick.close);
+			storage.push(helpers::priceValue(tick.close));
 			return true;
 		}
 	};
@@ -162,7 +162,7 @@ int main()
 			} else {
 				groupNet -= trade.quantity;
 			}
-			storage.push(trade.tsNanoseconds, groupNet);
+			storage.push(groupNet);
 			return true;
 		},
 		executed, {contractOf(groupContract)}

@@ -21,10 +21,10 @@ def main():
     book_a = account.create_book(booka_contract, tse.BookLevelKind.L2)
     book_b = account.create_book(bookb_contract, tse.BookLevelKind.L3)
 
-    book_a.apply(new_order(1000000, tse.Side.Long, 99.95, 6.0))
-    book_a.apply(new_order(2000000, tse.Side.Short, 100.05, 6.0))
-    book_b.apply(new_order(3000000, tse.Side.Long, 99.95, 6.0))
-    book_b.apply(new_order(4000000, tse.Side.Short, 100.05, 6.0))
+    book_a.apply(new_order(1000000, tse.Side.Long, tse.make_price(9995, 2), 6.0))
+    book_a.apply(new_order(2000000, tse.Side.Short, tse.make_price(10005, 2), 6.0))
+    book_b.apply(new_order(3000000, tse.Side.Long, tse.make_price(9995, 2), 6.0))
+    book_b.apply(new_order(4000000, tse.Side.Short, tse.make_price(10005, 2), 6.0))
 
     account.add_input_book_imbalance("ImbA", 4, tse.Duration.Nanoseconds, book_a, book_mkt_a, [booka_contract])
     account.add_input_book_imbalance("ImbB", 4, tse.Duration.Nanoseconds, book_b, book_mkt_b, [bookb_contract])
@@ -37,22 +37,22 @@ def main():
 
     enter_short_params = tse.make_rule_params(
         tse.Quantity.Fixed, 100.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Short, tse.Side.Neutral, tse.Tif.Day, 10,
     )
     exit_short_params = tse.make_rule_params(
         tse.Quantity.Fixed, 100.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Long, tse.Side.Short, tse.Tif.Day, 10,
     )
     enter_long_params = tse.make_rule_params(
         tse.Quantity.Fixed, 100.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Long, tse.Side.Neutral, tse.Tif.Day, 10,
     )
     exit_long_params = tse.make_rule_params(
         tse.Quantity.Fixed, 100.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Short, tse.Side.Long, tse.Tif.Day, 10,
     )
 
@@ -68,7 +68,12 @@ def main():
 
     targets_a = [0.125, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0]
     targets_b = [-0.125, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0]
-    prices_c = [100, 102, 100, 98, 100, 102, 100, 98, 100, 102, 100, 98, 100]
+    prices_c = [
+        tse.make_price(100, 0), tse.make_price(102, 0), tse.make_price(100, 0), tse.make_price(98, 0),
+        tse.make_price(100, 0), tse.make_price(102, 0), tse.make_price(100, 0), tse.make_price(98, 0),
+        tse.make_price(100, 0), tse.make_price(102, 0), tse.make_price(100, 0), tse.make_price(98, 0),
+        tse.make_price(100, 0),
+    ]
     base = 1000000000
     q_off = 250000000
     half = 500000000
@@ -78,9 +83,9 @@ def main():
     for i in range(len(targets_a)):
         step = i + 1
         book_mkt_a.push_book(
-            booka_contract, book_step(state_a, targets_a[i], 99.95, 100.05, base * (2 * step + 1)))
+            booka_contract, book_step(state_a, targets_a[i], tse.make_price(9995, 2), tse.make_price(10005, 2), base * (2 * step + 1)))
         book_mkt_b.push_book(
-            bookb_contract, book_step(state_b, targets_b[i], 99.95, 100.05, base * (2 * step + 1) + q_off))
+            bookb_contract, book_step(state_b, targets_b[i], tse.make_price(9995, 2), tse.make_price(10005, 2), base * (2 * step + 1) + q_off))
         price_mkt.push_trade(tradec_contract, trade_tick(base * (2 * step + 1) + half, prices_c[i]))
 
     summary = account.get_summary()
@@ -94,7 +99,7 @@ def main():
 def new_order(ts_nanoseconds, side, price, quantity):
     _message_counter["value"] += 1
     ident = _message_counter["value"]
-    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, price, quantity, side)
+    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, 0, price, quantity, side)
 
 
 def trade_tick(ts_nanoseconds, price):

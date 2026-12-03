@@ -34,7 +34,7 @@ def main():
 
     ts = 1000000000
     for px in (15.0, 20.0, 30.0, 36.0, 42.0):
-        book.push_bidask(btc_usdt_contract, tse.TseTickBidAsk(ts, px - 0.05, 1.0, px + 0.05, 1.0, px))
+        book.push_bidask(btc_usdt_contract, tse.TseTickBidAsk(ts, H.price_of(px - 0.05), 1.0, H.price_of(px + 0.05), 1.0, H.price_of(px)))
         ts += 1000000000
     for tick in rows:
         prices.push_ohlcv(aapl_contract, tick)
@@ -46,7 +46,7 @@ def main():
     account.close()
 
     print("multi adapter: AAPL netProfit={:.4f} trades={}; BTC/USDT marked at {:.2f} quantity={:.1f}".format(
-        summary.totalNetProfit, summary.totalNumberOfTrades, btc_market_price, btc_quantity))
+        summary.totalNetProfit, summary.totalNumberOfTrades, tse.price_to_float(btc_market_price), btc_quantity))
     return 0
 
 

@@ -31,10 +31,10 @@ namespace {
 
 	double constexpr entryQuantity {4.0};
 	double constexpr rebalanceQuantity {2.0};
-	double constexpr entryPrice {100.0};
-	double constexpr firstRebalancePrice {103.0};
-	double constexpr secondRebalancePrice {108.0};
-	double constexpr rebalanceLimitPrice {110.0};
+	tse::Price constexpr entryPrice {100, 0};
+	tse::Price constexpr firstRebalancePrice {103, 0};
+	tse::Price constexpr secondRebalancePrice {108, 0};
+	tse::Price constexpr rebalanceLimitPrice {110, 0};
 
 	tse::TradeInputProcessor priceProcessor()
 	{
@@ -45,7 +45,7 @@ namespace {
 			tse::TradeTick const& tick
 		) -> bool
 		{
-			storage.push(tick.tsNanoseconds, tick.price);
+			storage.push(helpers::priceValue(tick.price));
 			return true;
 		};
 	}
@@ -53,7 +53,7 @@ namespace {
 	tse::RuleParams makeRuleParams
 	(
 		double const quantity,
-		double const limitPrice,
+		tse::Price const limitPrice,
 		tse::Side const txnSide,
 		tse::Side const posSide
 	)
@@ -70,7 +70,7 @@ namespace {
 	(
 		tse::Market const& market,
 		std::int64_t const tsNanoseconds,
-		double const price
+		tse::Price const price
 	)
 	{
 		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
@@ -126,7 +126,7 @@ int main()
 	(
 		"rebalance: position=%.0f acquisitionPrice=%.4f trades=%lld\n",
 		finalState.realizedQuantity,
-		finalState.acquisitionPrice,
+		helpers::priceValue(finalState.acquisitionPrice),
 		static_cast<long long>(summary.totalNumberOfTrades)
 	);
 	return 0;

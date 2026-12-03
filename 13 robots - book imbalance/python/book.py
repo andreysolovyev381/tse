@@ -12,17 +12,17 @@ _message_counter = {"value": 0}
 def new_order(ts_nanoseconds, side, price, quantity):
     _message_counter["value"] += 1
     ident = _message_counter["value"]
-    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, price, quantity, side)
+    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, 0, price, quantity, side)
 
 
 def cancel_order(ts_nanoseconds, resting_id):
-    return tse.make_book_message(tse.BookMessageKind.Cancel, ts_nanoseconds, resting_id, resting_id, 0.0, 0.0, tse.Side.Neutral)
+    return tse.make_book_message(tse.BookMessageKind.Cancel, ts_nanoseconds, resting_id, resting_id, 0, tse.make_price(0, 0), 0.0, tse.Side.Neutral)
 
 
 def market_params(txn_side, pos_side):
     return tse.make_rule_params(
         tse.Quantity.Fixed, 100.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         txn_side, pos_side, tse.Tif.Day, 10,
     )
 

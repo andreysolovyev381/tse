@@ -18,7 +18,7 @@ namespace {
 	(
 		std::int64_t tsNanoseconds,
 		tse::Side side,
-		double price,
+		tse::Price price,
 		double quantity
 	)
 	{
@@ -27,13 +27,14 @@ namespace {
 		message.tsNanoseconds = tsNanoseconds;
 		message.messageId = ++messageCounter;
 		message.orderId = message.messageId;
+		message.prevId = 0;
 		message.price = price;
 		message.quantity = quantity;
 		message.txnSide = side;
 		return message;
 	}
 
-	tse::TradeTick tradeTick(std::int64_t tsNanoseconds, double price)
+	tse::TradeTick tradeTick(std::int64_t tsNanoseconds, tse::Price price)
 	{
 		return tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade};
 	}
@@ -47,7 +48,7 @@ namespace {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::fixed, 100.0,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			txnSide, posSide, tse::Tif::day, 10
 		};
 	}
@@ -57,9 +58,9 @@ namespace {
 	BookFeed makeImbalanceFeed
 	(
 		std::vector<double> const& targets,
-		std::vector<double> const& prices,
-		double bidPrice,
-		double askPrice,
+		std::vector<tse::Price> const& prices,
+		tse::Price bidPrice,
+		tse::Price askPrice,
 		double initialBidQuantity
 	)
 	{
@@ -153,11 +154,13 @@ int main()
 	{
 		-0.4, -0.5, 0.4, 0.5, -0.4, -0.5, 0.4, 0.5, -0.4, -0.5, 0.4
 	};
-	std::vector<double> const prices
+	std::vector<tse::Price> const prices
 	{
-		100, 102, 102, 100, 100, 102, 102, 100, 100, 102, 102, 100
+		tse::Price {100, 0}, tse::Price {102, 0}, tse::Price {102, 0}, tse::Price {100, 0},
+		tse::Price {100, 0}, tse::Price {102, 0}, tse::Price {102, 0}, tse::Price {100, 0},
+		tse::Price {100, 0}, tse::Price {102, 0}, tse::Price {102, 0}, tse::Price {100, 0}
 	};
-	BookFeed const feed {makeImbalanceFeed(targets, prices, 99.95, 100.05, 12.0)};
+	BookFeed const feed {makeImbalanceFeed(targets, prices, tse::Price {9995, 2}, tse::Price {10005, 2}, 12.0)};
 
 	std::vector<std::string> const levels {"L1", "L2", "L3"};
 	std::vector<tse::BookLevelKind> const kinds

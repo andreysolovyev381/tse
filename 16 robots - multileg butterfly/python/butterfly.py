@@ -39,7 +39,7 @@ def load_price_rows(name):
             if not line:
                 continue
             cells = line.split(",")
-            rows.append([float(cell) for cell in cells[1:]])
+            rows.append([tse.price_from_text(cell) for cell in cells[1:]])
     return rows
 
 
@@ -51,7 +51,7 @@ def load_leg_prices(name, legs):
 
 
 def price_processor(storage, contract_id, tick):
-    storage.push(tick.tsNanoseconds, tick.price)
+    storage.push(tse.price_to_float(tick.price))
     return True
 
 
@@ -94,9 +94,9 @@ def main():
     # A call butterfly buys one wing, sells two at the body and buys the far wing:
     # it pays while the underlying stays near the body strike, and the wings cap the loss.
     legs = [
-        {"symbol": "SPY   260116C00440000", "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": 0.0, "exit_price": 0.0},
-        {"symbol": "SPY   260116C00450000", "quantity": 2.0, "entry_side": tse.Side.Short, "entry_price": 0.0, "exit_price": 0.0},
-        {"symbol": "SPY   260116C00460000", "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": 0.0, "exit_price": 0.0},
+        {"symbol": "SPY   260116C00440000", "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
+        {"symbol": "SPY   260116C00450000", "quantity": 2.0, "entry_side": tse.Side.Short, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
+        {"symbol": "SPY   260116C00460000", "quantity": 1.0, "entry_side": tse.Side.Long, "entry_price": tse.make_price(0, 0), "exit_price": tse.make_price(0, 0)},
     ]
     load_leg_prices("multileg_spy_butterfly.csv", legs)
 

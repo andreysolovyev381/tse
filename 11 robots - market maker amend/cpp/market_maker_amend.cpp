@@ -38,7 +38,7 @@ namespace {
 	struct ClientTrade final {
 		std::int64_t tsNanoseconds;
 		tse::Side    side;
-		double       price;
+		tse::Price   price;
 		double       quantity;
 	};
 
@@ -81,7 +81,7 @@ namespace {
 			{
 				static_cast<std::int64_t>(ts),
 				std::strcmp(sideText, "bid") == 0 ? tse::Side::long_ : tse::Side::short_,
-				price,
+				helpers::priceOf(price),
 				quantity
 			});
 		}
@@ -99,6 +99,7 @@ namespace {
 		message.tsNanoseconds = trade.tsNanoseconds;
 		message.messageId = messageId;
 		message.orderId = messageId;
+		message.prevId = 0;
 		message.price = trade.price;
 		message.quantity = trade.quantity;
 		message.txnSide = trade.side;
@@ -111,9 +112,10 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
+	tse::Price const
+		quotePrice {4322, 2},
+		stepAwayPrice {4321, 2};
 	double const
-		quotePrice {43.22},
-		stepAwayPrice {43.21},
 		fullSize {4.0},
 		defensiveSize {2.0},
 		inventoryCap {12.0};
@@ -149,7 +151,7 @@ int main()
 			flow.previousTsNanoseconds = message.tsNanoseconds;
 			flow.quantitySum += message.quantity;
 			++flow.tradeCount;
-			storage.push(message.tsNanoseconds, message.quantity);
+			storage.push(message.quantity);
 			return true;
 		},
 		flowMkt, {contractOf(symbol)}
@@ -223,16 +225,16 @@ int main()
 		},
 		"QuoteIsGone", contractOf(symbol)
 	);
-	account.addRuleCancel("PullQuote", contractOf(symbol), 0.0, 0.0, "SweepHit");
+	account.addRuleCancel("PullQuote", contractOf(symbol), 0.0, tse::Price {0, 0}, "SweepHit");
 	account.addRuleReplace("StepAway", contractOf(symbol), defensiveSize, stepAwayPrice, "SameSideRun");
-	account.addRuleModify("BackToFullSize", contractOf(symbol), fullSize, 0.0, "QuietGap");
+	account.addRuleModify("BackToFullSize", contractOf(symbol), fullSize, tse::Price {0, 0}, "QuietGap");
 	account.addRuleMarket
 	(
 		"Unwind", tse::RuleType::exit,
 		tse::RuleParams
 		{
 			tse::QuantityMode::all, 0.0,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 		},
 		"InventoryFull", contractOf(symbol)

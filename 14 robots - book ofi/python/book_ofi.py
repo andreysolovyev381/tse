@@ -12,7 +12,7 @@ _message_counter = {"value": 0}
 def new_order(ts_nanoseconds, side, price, quantity):
     _message_counter["value"] += 1
     ident = _message_counter["value"]
-    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, price, quantity, side)
+    return tse.make_book_message(tse.BookMessageKind.New, ts_nanoseconds, ident, ident, 0, price, quantity, side)
 
 
 def trade_tick(ts_nanoseconds, price):
@@ -22,7 +22,7 @@ def trade_tick(ts_nanoseconds, price):
 def market_params(txn_side, pos_side):
     return tse.make_rule_params(
         tse.Quantity.Fixed, 100.0,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         txn_side, pos_side, tse.Tif.Day, 10,
     )
 
@@ -100,8 +100,12 @@ def run_scenario(level, kind, book_feed, price_feed):
 
 def main():
     targets = [-0.4, -0.5, 0.4, 0.5, -0.4, -0.5, 0.4, 0.5, -0.4, -0.5, 0.4]
-    prices = [100, 102, 102, 100, 100, 102, 102, 100, 100, 102, 102, 100]
-    book_feed, price_feed = make_imbalance_feed(targets, prices, 99.95, 100.05, 12.0)
+    prices = [
+        tse.make_price(100, 0), tse.make_price(102, 0), tse.make_price(102, 0), tse.make_price(100, 0),
+        tse.make_price(100, 0), tse.make_price(102, 0), tse.make_price(102, 0), tse.make_price(100, 0),
+        tse.make_price(100, 0), tse.make_price(102, 0), tse.make_price(102, 0), tse.make_price(100, 0),
+    ]
+    book_feed, price_feed = make_imbalance_feed(targets, prices, tse.make_price(9995, 2), tse.make_price(10005, 2), 12.0)
 
     levels = ["L1", "L2", "L3"]
     kinds = [tse.BookLevelKind.L1, tse.BookLevelKind.L2, tse.BookLevelKind.L3]

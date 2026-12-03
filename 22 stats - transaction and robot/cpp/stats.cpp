@@ -56,7 +56,7 @@ int main()
 		(
 			"  %s price=%.4f quantity=%.0f bookedPL=%.4f side=%s\n",
 			trade.symbol.c_str(),
-			trade.price,
+			helpers::priceValue(trade.price),
 			trade.quantity,
 			trade.bookedPL,
 			sideName(trade.txnSide)

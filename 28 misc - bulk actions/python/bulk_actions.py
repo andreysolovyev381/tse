@@ -20,9 +20,9 @@ def contract_of(contract_symbol):
 
 BASE = 1000000000
 
-MARKET_PRICE = 100.0
-RESTING_LIMIT = 150.0
-PROBE_PRICE = 155.0
+MARKET_PRICE = tse.make_price(100, 0)
+RESTING_LIMIT = tse.make_price(150, 0)
+PROBE_PRICE = tse.make_price(155, 0)
 TRADED_QUANTITY = 40.0
 
 message_counter = {"value": 0}
@@ -33,7 +33,7 @@ def open_signal_processor(storage, contract_id, message):
         return False
     if message.txnSide != int(tse.Side.Long):
         return False
-    storage.push(message.tsNanoseconds, message.quantity)
+    storage.push(message.quantity)
     return True
 
 
@@ -42,7 +42,7 @@ def exit_signal_processor(storage, contract_id, message):
         return False
     if message.txnSide != int(tse.Side.Short):
         return False
-    storage.push(message.tsNanoseconds, message.quantity)
+    storage.push(message.quantity)
     return True
 
 
@@ -80,7 +80,7 @@ def push_signal(signals, ts_nanoseconds, side):
     message_counter["value"] += 1
     message = tse.make_book_message(
         tse.BookMessageKind.New, ts_nanoseconds,
-        message_counter["value"], message_counter["value"],
+        message_counter["value"], message_counter["value"], 0,
         MARKET_PRICE, TRADED_QUANTITY, side,
     )
     signals.push_book(contract_of(SYMBOL), message)

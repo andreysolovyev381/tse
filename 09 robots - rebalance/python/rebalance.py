@@ -26,14 +26,14 @@ DRAIN_OFFSET = 100000000
 
 ENTRY_QUANTITY = 4.0
 REBALANCE_QUANTITY = 2.0
-ENTRY_PRICE = 100.0
-FIRST_REBALANCE_PRICE = 103.0
-SECOND_REBALANCE_PRICE = 108.0
-REBALANCE_LIMIT_PRICE = 110.0
+ENTRY_PRICE = tse.make_price(100, 0)
+FIRST_REBALANCE_PRICE = tse.make_price(103, 0)
+SECOND_REBALANCE_PRICE = tse.make_price(108, 0)
+REBALANCE_LIMIT_PRICE = tse.make_price(110, 0)
 
 
 def price_processor(storage, contract_id, tick):
-    storage.push(tick.tsNanoseconds, tick.price)
+    storage.push(tse.price_to_float(tick.price))
     return True
 
 
@@ -95,7 +95,7 @@ def main():
 
     print(
         "rebalance: position={:.0f} acquisitionPrice={:.4f} trades={}".format(
-            position, acquisition_price, trades
+            position, tse.price_to_float(acquisition_price), trades
         )
     )
     return 0

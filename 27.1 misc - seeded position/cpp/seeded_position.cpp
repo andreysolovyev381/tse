@@ -16,7 +16,7 @@ int main()
 	{
 		tse::SeededPosition
 		{
-			tsla.handle(), 10.0, 100.0, 1000000000LL, 110.0, 2000000000LL, tse::Side::long_
+			tsla.handle(), 10.0, tse::Price {100, 0}, 1000000000LL, tse::Price {110, 0}, 2000000000LL, tse::Side::long_
 		}
 	};
 	tse::Account account {"SeededPosition", tse::StorageRegime::mem, "USD", -1, seeds};
@@ -27,8 +27,8 @@ int main()
 		"seededQuantity=%.1f seededSide=%d acquisitionPrice=%.4f marketPrice=%.4f journalRows=%zu\n",
 		state.realizedQuantity,
 		static_cast<int>(state.realizedSide),
-		state.acquisitionPrice,
-		state.marketPrice,
+		helpers::priceValue(state.acquisitionPrice),
+		helpers::priceValue(state.marketPrice),
 		account.getTrades().size()
 	);
 	return 0;

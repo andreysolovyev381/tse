@@ -30,10 +30,10 @@ namespace {
 		hugeCoolDown {1000000000000000LL},
 		drainOffset {100000000LL};
 
-	double constexpr
-		entryQuantity {10.0},
-		entryPrice {100.0},
-		exitPrice {110.0};
+	double constexpr entryQuantity {10.0};
+	tse::Price constexpr
+		entryPrice {100, 0},
+		exitPrice {110, 0};
 
 	tse::TradeInputProcessor priceProcessor()
 	{
@@ -44,7 +44,7 @@ namespace {
 			tse::TradeTick const& tick
 		) -> bool
 		{
-			storage.push(tick.tsNanoseconds, tick.price);
+			storage.push(helpers::priceValue(tick.price));
 			return true;
 		};
 	}
@@ -53,7 +53,7 @@ namespace {
 	(
 		tse::Market const& market,
 		std::int64_t const tsNanoseconds,
-		double const price
+		tse::Price const price
 	)
 	{
 		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});

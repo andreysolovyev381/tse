@@ -39,7 +39,7 @@ namespace {
 		double        quantity;
 		tse::Side     txnSide;
 		tse::Side     posSide;
-		double        price;
+		tse::Price    price;
 	};
 
 	// The four verbs partition every move a position can make, and each of them claims exactly one
@@ -52,12 +52,12 @@ namespace {
 	// rebalance and a flip for each of the two sides, and the whole position ends at zero.
 	std::array<Step, 6> constexpr steps
 	{{
-		{"entry",     "RuleEntry",          "EnterAt",          tse::RuleType::entry,      4.0, tse::Side::long_,  tse::Side::neutral, 100.0},
-		{"rebalance", "RuleRebalanceLong",  "RebalanceLongAt",  tse::RuleType::rebalance,  2.0, tse::Side::long_,  tse::Side::long_,   103.0},
-		{"flip",      "RuleFlipToShort",    "FlipToShortAt",    tse::RuleType::flip,      10.0, tse::Side::short_, tse::Side::long_,   108.0},
-		{"rebalance", "RuleRebalanceShort", "RebalanceShortAt", tse::RuleType::rebalance,  2.0, tse::Side::short_, tse::Side::short_,  111.0},
-		{"flip",      "RuleFlipToLong",     "FlipToLongAt",     tse::RuleType::flip,      10.0, tse::Side::long_,  tse::Side::short_,  106.0},
-		{"exit",      "RuleExit",           "ExitAt",           tse::RuleType::exit,       4.0, tse::Side::short_, tse::Side::long_,   110.0}
+		{"entry",     "RuleEntry",          "EnterAt",          tse::RuleType::entry,      4.0, tse::Side::long_,  tse::Side::neutral, tse::Price {100, 0}},
+		{"rebalance", "RuleRebalanceLong",  "RebalanceLongAt",  tse::RuleType::rebalance,  2.0, tse::Side::long_,  tse::Side::long_,   tse::Price {103, 0}},
+		{"flip",      "RuleFlipToShort",    "FlipToShortAt",    tse::RuleType::flip,      10.0, tse::Side::short_, tse::Side::long_,   tse::Price {108, 0}},
+		{"rebalance", "RuleRebalanceShort", "RebalanceShortAt", tse::RuleType::rebalance,  2.0, tse::Side::short_, tse::Side::short_,  tse::Price {111, 0}},
+		{"flip",      "RuleFlipToLong",     "FlipToLongAt",     tse::RuleType::flip,      10.0, tse::Side::long_,  tse::Side::short_,  tse::Price {106, 0}},
+		{"exit",      "RuleExit",           "ExitAt",           tse::RuleType::exit,       4.0, tse::Side::short_, tse::Side::long_,   tse::Price {110, 0}}
 	}};
 
 	inline auto const priceProcessor = []
@@ -67,7 +67,7 @@ namespace {
 		tse::TradeTick const& tick
 	) -> bool
 	{
-		storage.push(tick.tsNanoseconds, tick.price);
+		storage.push(helpers::priceValue(tick.price));
 		return true;
 	};
 
@@ -78,7 +78,7 @@ namespace {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::fixed, step.quantity,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			step.txnSide, step.posSide, tse::Tif::day, 10
 		};
 	};
@@ -122,7 +122,7 @@ namespace {
 			text, sizeof text, "%c%.0f @%.4f",
 			state.realizedSide == tse::Side::short_ ? '-' : '+',
 			state.realizedQuantity,
-			state.acquisitionPrice
+			helpers::priceValue(state.acquisitionPrice)
 		);
 		return std::string {text};
 	};
@@ -131,7 +131,7 @@ namespace {
 	(
 		tse::Market const& market,
 		std::int64_t const tsNanoseconds,
-		double const price
+		tse::Price const price
 	) -> void
 	{
 		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});

@@ -24,7 +24,7 @@ def contract_of(contract_symbol):
 def close_params(quantity):
     return tse.make_rule_params(
         tse.Quantity.Fixed, quantity,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         tse.Side.Short, tse.Side.Long, tse.Tif.Day, 10,
     )
 
@@ -81,7 +81,7 @@ def main():
         record_contract(symbol, tse.Contract(symbol, 1, tse.Instrument.Future, tse.Underlying.Commodity, tse.Venue.Undefined, 100000, "USD", lib_path=H.LIB_PATH))
 
     def price_heartbeat(storage, contract_id, tick):
-        storage.push(tick.tsNanoseconds, tick.close)
+        storage.push(tse.price_to_float(tick.close))
         return True
 
     # Every trader ignores the price and votes by a coin flip: the price feed is only the
@@ -110,7 +110,7 @@ def main():
             group["net"] += trade.quantity
         else:
             group["net"] -= trade.quantity
-        storage.push(trade.tsNanoseconds, group["net"])
+        storage.push(group["net"])
         return True
 
     account.add_input_executed("Group net", 1, tse.Duration.Minutes, group_net, executed, [contract_of(GROUP_CONTRACT)])

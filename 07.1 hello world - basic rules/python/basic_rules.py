@@ -39,17 +39,17 @@ Step = collections.namedtuple(
 # side stop matching the moment a flip succeeds - which is why the chain below names a
 # rebalance and a flip for each of the two sides, and the whole position ends at zero.
 STEPS = [
-    Step("entry",     "RuleEntry",          "EnterAt",          tse.RuleType.Entry,      4.0, tse.Side.Long,  tse.Side.Neutral, 100.0),
-    Step("rebalance", "RuleRebalanceLong",  "RebalanceLongAt",  tse.RuleType.Rebalance,  2.0, tse.Side.Long,  tse.Side.Long,    103.0),
-    Step("flip",      "RuleFlipToShort",    "FlipToShortAt",    tse.RuleType.Flip,      10.0, tse.Side.Short, tse.Side.Long,    108.0),
-    Step("rebalance", "RuleRebalanceShort", "RebalanceShortAt", tse.RuleType.Rebalance,  2.0, tse.Side.Short, tse.Side.Short,   111.0),
-    Step("flip",      "RuleFlipToLong",     "FlipToLongAt",     tse.RuleType.Flip,      10.0, tse.Side.Long,  tse.Side.Short,   106.0),
-    Step("exit",      "RuleExit",           "ExitAt",           tse.RuleType.Exit,       4.0, tse.Side.Short, tse.Side.Long,    110.0),
+    Step("entry",     "RuleEntry",          "EnterAt",          tse.RuleType.Entry,      4.0, tse.Side.Long,  tse.Side.Neutral, tse.make_price(100, 0)),
+    Step("rebalance", "RuleRebalanceLong",  "RebalanceLongAt",  tse.RuleType.Rebalance,  2.0, tse.Side.Long,  tse.Side.Long,    tse.make_price(103, 0)),
+    Step("flip",      "RuleFlipToShort",    "FlipToShortAt",    tse.RuleType.Flip,      10.0, tse.Side.Short, tse.Side.Long,    tse.make_price(108, 0)),
+    Step("rebalance", "RuleRebalanceShort", "RebalanceShortAt", tse.RuleType.Rebalance,  2.0, tse.Side.Short, tse.Side.Short,   tse.make_price(111, 0)),
+    Step("flip",      "RuleFlipToLong",     "FlipToLongAt",     tse.RuleType.Flip,      10.0, tse.Side.Long,  tse.Side.Short,   tse.make_price(106, 0)),
+    Step("exit",      "RuleExit",           "ExitAt",           tse.RuleType.Exit,       4.0, tse.Side.Short, tse.Side.Long,    tse.make_price(110, 0)),
 ]
 
 
 def price_processor(storage, contract_id, tick):
-    storage.push(tick.tsNanoseconds, tick.price)
+    storage.push(tse.price_to_float(tick.price))
     return True
 
 
@@ -58,7 +58,7 @@ def price_processor(storage, contract_id, tick):
 def make_rule_params(step):
     return tse.make_rule_params(
         tse.Quantity.Fixed, step.quantity,
-        tse.Price.Market, 0.0, 0.0, 0.0,
+        tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
         step.txn_side, step.pos_side, tse.Tif.Day, 10,
     )
 
@@ -87,7 +87,7 @@ def position_text(state):
     if state.realizedQuantity == 0.0:
         return "0"
     sign = "-" if state.realizedSide == int(tse.Side.Short) else "+"
-    return "{}{:.0f} @{:.4f}".format(sign, state.realizedQuantity, state.acquisitionPrice)
+    return "{}{:.0f} @{:.4f}".format(sign, state.realizedQuantity, tse.price_to_float(state.acquisitionPrice))
 
 
 def push_price(market, ts_nanoseconds, price):

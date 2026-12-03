@@ -35,13 +35,13 @@ int main()
 	tse::RuleParams const longParams
 	{
 		tse::QuantityMode::fixed, 10.0,
-		tse::PriceType::market, 0.0, 0.0, 0.0,
+		tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 		tse::Side::long_, tse::Side::neutral, tse::Tif::day, 10
 	};
 	tse::RuleParams const shortParams
 	{
 		tse::QuantityMode::fixed, 10.0,
-		tse::PriceType::limit, 80.0, 0.0, 0.0,
+		tse::PriceType::limit, tse::Price {80, 0}, 0.0, 0.0,
 		tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 	};
 	account.addRuleMarket("Entry", tse::RuleType::entry, longParams, "ToLong", wtiContract);
@@ -86,7 +86,7 @@ int main()
 		summary.totalNetProfit,
 		static_cast<long long>(summary.totalNumberOfTrades),
 		trades.size(),
-		wtiPos.marketPrice
+		helpers::priceValue(wtiPos.marketPrice)
 	);
 	return 0;
 }

@@ -26,9 +26,9 @@ namespace {
 
 	std::int64_t constexpr base {1000000000LL};
 
-	double constexpr marketPrice {100.0};
-	double constexpr restingLimit {150.0};
-	double constexpr probePrice {155.0};
+	tse::Price constexpr marketPrice {100, 0};
+	tse::Price constexpr restingLimit {150, 0};
+	tse::Price constexpr probePrice {155, 0};
 	double constexpr tradedQuantity {40.0};
 
 	std::uint64_t messageCounter {0};
@@ -41,14 +41,14 @@ namespace {
 	)
 	{
 		++messageCounter;
-		market.pushBook(contractOf(symbol), tse::BookMessage {tse::BookMessageKind::new_, tsNanoseconds, messageCounter, messageCounter, marketPrice, tradedQuantity, side});
+		market.pushBook(contractOf(symbol), tse::BookMessage {tse::BookMessageKind::new_, tsNanoseconds, messageCounter, messageCounter, 0, marketPrice, tradedQuantity, side});
 	}
 
 	void pushPrice
 	(
 		tse::Market const& market,
 		std::int64_t const tsNanoseconds,
-		double const price
+		tse::Price const price
 	)
 	{
 		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
@@ -74,7 +74,7 @@ namespace {
 			{
 				if (message.kind != tse::BookMessageKind::new_) { return false; }
 				if (message.txnSide != tse::Side::long_) { return false; }
-				storage.push(message.tsNanoseconds, message.quantity);
+				storage.push(message.quantity);
 				return true;
 			},
 			signals, {contractOf(symbol)}, -1
@@ -86,7 +86,7 @@ namespace {
 			{
 				if (message.kind != tse::BookMessageKind::new_) { return false; }
 				if (message.txnSide != tse::Side::short_) { return false; }
-				storage.push(message.tsNanoseconds, message.quantity);
+				storage.push(message.quantity);
 				return true;
 			},
 			signals, {contractOf(symbol)}, -1

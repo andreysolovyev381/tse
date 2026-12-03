@@ -100,7 +100,7 @@ namespace {
 			tse::TradeTick const& tick
 		) -> bool
 		{
-			storage.push(tick.tsNanoseconds, tick.price);
+			storage.push(helpers::priceValue(tick.price));
 			return true;
 		};
 	}
@@ -121,7 +121,7 @@ namespace {
 			tse::QuantityMode::fixed,
 			quantity,
 			tse::PriceType::limit,
-			limitPrice,
+			helpers::priceOf(limitPrice),
 			0.0,
 			0.0,
 			txnType,
@@ -160,7 +160,7 @@ namespace {
 		double const price
 	)
 	{
-		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade});
+		market.pushTrade(contractOf(symbol), tse::TradeTick {tsNanoseconds, helpers::priceOf(price), 1.0, tse::Side::trade});
 	}
 
 }

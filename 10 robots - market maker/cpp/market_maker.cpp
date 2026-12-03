@@ -26,7 +26,7 @@ namespace {
 	(
 		std::int64_t tsNanoseconds,
 		tse::Side side,
-		double price,
+		tse::Price price,
 		double quantity
 	)
 	{
@@ -35,6 +35,7 @@ namespace {
 		message.tsNanoseconds = tsNanoseconds;
 		message.messageId = ++messageCounter;
 		message.orderId = message.messageId;
+		message.prevId = 0;
 		message.price = price;
 		message.quantity = quantity;
 		message.txnSide = side;
@@ -44,7 +45,7 @@ namespace {
 	tse::TradeTick tradeTick
 	(
 		std::int64_t tsNanoseconds,
-		double price
+		tse::Price price
 	)
 	{
 		return tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade};
@@ -64,7 +65,7 @@ namespace {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::undefined, 0.0,
-			priceType, 0.0, 0.0, 0.0,
+			priceType, tse::Price {0, 0}, 0.0, 0.0,
 			txnSide, posSide, tse::Tif::day, 10
 		};
 	}
@@ -75,8 +76,8 @@ int main()
 {
 	tse::setLogLevel(tse::LogLevel::none);
 
+	tse::Price const orderPrice {100, 0};
 	double const
-		orderPrice {100.0},
 		orderQuantity {5.0},
 		upperThreshold {15.0},
 		lowerThreshold {0.0};
@@ -97,7 +98,7 @@ int main()
 			if (message.kind != tse::BookMessageKind::new_) { return false; }
 			if (message.txnSide != tse::Side::short_) { return false; }
 			++state.orderCount;
-			storage.push(message.tsNanoseconds, message.quantity);
+			storage.push(message.quantity);
 			return true;
 		},
 		bookMkt, {mmtestContract}
@@ -110,7 +111,7 @@ int main()
 			if (message.kind != tse::BookMessageKind::new_) { return false; }
 			if (message.txnSide != tse::Side::long_) { return false; }
 			++state.orderCount;
-			storage.push(message.tsNanoseconds, message.quantity);
+			storage.push(message.quantity);
 			return true;
 		},
 		bookMkt, {mmtestContract}

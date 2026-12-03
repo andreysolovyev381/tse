@@ -25,15 +25,15 @@ def main():
 
     # Fills the engine never placed - a phone order, another desk - are booked by hand:
     # the booking moves the position and returns the P&L the closing part realised.
-    account.book_trade(make_manual_trade("manual-1", 100.0, 5.0, tse.Side.Long, 1_000_000_000))
-    position_moving_booked_pl = account.book_trade(make_manual_trade("manual-2", 110.0, 2.0, tse.Side.Short, 2_000_000_000))
-    account.book_trade(make_manual_trade("manual-3", 110.0, 3.0, tse.Side.Short, 3_000_000_000))
+    account.book_trade(make_manual_trade("manual-1", tse.make_price(100, 0), 5.0, tse.Side.Long, 1_000_000_000))
+    position_moving_booked_pl = account.book_trade(make_manual_trade("manual-2", tse.make_price(110, 0), 2.0, tse.Side.Short, 2_000_000_000))
+    account.book_trade(make_manual_trade("manual-3", tse.make_price(110, 0), 3.0, tse.Side.Short, 3_000_000_000))
 
     # The second mode prices a fill against exposure snapshots the caller supplies, which is how
     # a what-if is costed: it answers with the P&L and leaves the live position exactly as it was.
-    exposure_trade = make_manual_trade("manual-4", 120.0, 4.0, tse.Side.Short, 4_000_000_000)
+    exposure_trade = make_manual_trade("manual-4", tse.make_price(120, 0), 4.0, tse.Side.Short, 4_000_000_000)
     exposure_trade.posSide = int(tse.Side.Long)
-    contract_exposure = tse.make_contract_exposure(10.0, 0.0, 100.0, 1_000_000_000, 110.0, 3_000_000_000, tse.Side.Long)
+    contract_exposure = tse.make_contract_exposure(10.0, 0.0, tse.make_price(100, 0), 1_000_000_000, tse.make_price(110, 0), 3_000_000_000, tse.Side.Long)
     portfolio_exposure = tse.make_portfolio_exposure(1000.0, 1100.0, 100.0, tse.Side.Long)
     exposure_booked_pl = account.book_trade(exposure_trade, contract_exposure, portfolio_exposure)
 

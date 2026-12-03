@@ -33,13 +33,13 @@ def load_client_flow():
             if len(parts) < 8:
                 continue
             side = tse.Side.Long if parts[3] == "bid" else tse.Side.Short
-            rows.append((int(parts[0]), int(side), float(parts[6]), float(parts[7])))
+            rows.append((int(parts[0]), int(side), tse.price_from_text(parts[6]), float(parts[7])))
     return rows
 
 
 def main():
-    quote_price = 43.22
-    step_away_price = 43.21
+    quote_price = tse.make_price(4322, 2)
+    step_away_price = tse.make_price(4321, 2)
     full_size = 4.0
     defensive_size = 2.0
     inventory_cap = 12.0
@@ -89,7 +89,7 @@ def main():
         flow["previous_ts"] = message.tsNanoseconds
         flow["quantity_sum"] += message.quantity
         flow["trade_count"] += 1
-        storage.push(message.tsNanoseconds, message.quantity)
+        storage.push(message.quantity)
         return True
 
     account.add_input_book("ClientFlow", 4, tse.Duration.Nanoseconds, client_flow, flow_mkt, [contract_of(SYMBOL)])
@@ -150,14 +150,14 @@ def main():
         ),
         "QuoteIsGone", contract_of(SYMBOL),
     )
-    account.add_rule_cancel("PullQuote", contract_of(SYMBOL), 0.0, 0.0, "SweepHit")
+    account.add_rule_cancel("PullQuote", contract_of(SYMBOL), 0.0, tse.make_price(0, 0), "SweepHit")
     account.add_rule_replace("StepAway", contract_of(SYMBOL), defensive_size, step_away_price, "SameSideRun")
-    account.add_rule_modify("BackToFullSize", contract_of(SYMBOL), full_size, 0.0, "QuietGap")
+    account.add_rule_modify("BackToFullSize", contract_of(SYMBOL), full_size, tse.make_price(0, 0), "QuietGap")
     account.add_rule_market(
         "Unwind", tse.RuleType.Exit,
         tse.make_rule_params(
             tse.Quantity.All, 0.0,
-            tse.Price.Market, 0.0, 0.0, 0.0,
+            tse.Price.Market, tse.make_price(0, 0), 0.0, 0.0,
             tse.Side.Short, tse.Side.Long, tse.Tif.Day, 10,
         ),
         "InventoryFull", contract_of(SYMBOL),
@@ -174,7 +174,7 @@ def main():
             contract_of(SYMBOL),
             tse.make_book_message(
                 tse.BookMessageKind.Executed, ts_nanoseconds,
-                message_id, message_id,
+                message_id, message_id, 0,
                 price, quantity, side,
             ),
         )

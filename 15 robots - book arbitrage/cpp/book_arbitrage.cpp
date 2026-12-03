@@ -20,15 +20,15 @@ namespace {
 		double sa;
 	};
 
-	tse::BookMessage newOrder(std::int64_t tsNanoseconds, tse::Side side, double price, double quantity);
-	tse::TradeTick tradeTick(std::int64_t tsNanoseconds, double price);
+	tse::BookMessage newOrder(std::int64_t tsNanoseconds, tse::Side side, tse::Price price, double quantity);
+	tse::TradeTick tradeTick(std::int64_t tsNanoseconds, tse::Price price);
 	tse::FormulaProcessor spreadFormula(int mode);
 	tse::BookMessage bookStep
 	(
 		BookSideState& state,
 		double target,
-		double bidPrice,
-		double askPrice,
+		tse::Price bidPrice,
+		tse::Price askPrice,
 		std::int64_t tsNanoseconds
 	);
 
@@ -52,10 +52,10 @@ int main()
 	bookA {account.createBook(bookaContract, tse::BookLevelKind::l2)},
 	bookB {account.createBook(bookbContract, tse::BookLevelKind::l3)};
 
-	bookA.apply(newOrder(1000000LL, tse::Side::long_, 99.95, 6.0));
-	bookA.apply(newOrder(2000000LL, tse::Side::short_, 100.05, 6.0));
-	bookB.apply(newOrder(3000000LL, tse::Side::long_, 99.95, 6.0));
-	bookB.apply(newOrder(4000000LL, tse::Side::short_, 100.05, 6.0));
+	bookA.apply(newOrder(1000000LL, tse::Side::long_, tse::Price {9995, 2}, 6.0));
+	bookA.apply(newOrder(2000000LL, tse::Side::short_, tse::Price {10005, 2}, 6.0));
+	bookB.apply(newOrder(3000000LL, tse::Side::long_, tse::Price {9995, 2}, 6.0));
+	bookB.apply(newOrder(4000000LL, tse::Side::short_, tse::Price {10005, 2}, 6.0));
 
 	account.addInputBookImbalance("ImbA", 4, tse::Duration::nanoseconds, bookA, bookMktA, {bookaContract});
 	account.addInputBookImbalance("ImbB", 4, tse::Duration::nanoseconds, bookB, bookMktB, {bookbContract});
@@ -70,25 +70,25 @@ int main()
 	enterShortParams
 	{
 		tse::QuantityMode::fixed, 100.0,
-		tse::PriceType::market, 0.0, 0.0, 0.0,
+		tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 		tse::Side::short_, tse::Side::neutral, tse::Tif::day, 10
 	},
 	exitShortParams
 	{
 		tse::QuantityMode::fixed, 100.0,
-		tse::PriceType::market, 0.0, 0.0, 0.0,
+		tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 		tse::Side::long_, tse::Side::short_, tse::Tif::day, 10
 	},
 	enterLongParams
 	{
 		tse::QuantityMode::fixed, 100.0,
-		tse::PriceType::market, 0.0, 0.0, 0.0,
+		tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 		tse::Side::long_, tse::Side::neutral, tse::Tif::day, 10
 	},
 	exitLongParams
 	{
 		tse::QuantityMode::fixed, 100.0,
-		tse::PriceType::market, 0.0, 0.0, 0.0,
+		tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 		tse::Side::short_, tse::Side::long_, tse::Tif::day, 10
 	};
 
@@ -104,8 +104,14 @@ int main()
 
 	std::vector<double> const
 	targetsA {0.125, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0},
-	targetsB {-0.125, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0},
-	pricesC {100, 102, 100, 98, 100, 102, 100, 98, 100, 102, 100, 98, 100};
+	targetsB {-0.125, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0, -0.3, 0.0, 0.3, 0.0};
+	std::vector<tse::Price> const pricesC
+	{
+		tse::Price {100, 0}, tse::Price {102, 0}, tse::Price {100, 0}, tse::Price {98, 0},
+		tse::Price {100, 0}, tse::Price {102, 0}, tse::Price {100, 0}, tse::Price {98, 0},
+		tse::Price {100, 0}, tse::Price {102, 0}, tse::Price {100, 0}, tse::Price {98, 0},
+		tse::Price {100, 0}
+	};
 	std::int64_t constexpr
 	base {1000000000LL},
 	qOff {250000000LL},
@@ -116,8 +122,8 @@ int main()
 
 	for (std::size_t i {0}; i < targetsA.size(); ++i) {
 		std::int64_t const step {static_cast<std::int64_t>(i) + 1};
-		bookMktA.pushBook(bookaContract, bookStep(stateA, targetsA[i], 99.95, 100.05, base * (2 * step + 1)));
-		bookMktB.pushBook(bookbContract, bookStep(stateB, targetsB[i], 99.95, 100.05, base * (2 * step + 1) + qOff));
+		bookMktA.pushBook(bookaContract, bookStep(stateA, targetsA[i], tse::Price {9995, 2}, tse::Price {10005, 2}, base * (2 * step + 1)));
+		bookMktB.pushBook(bookbContract, bookStep(stateB, targetsB[i], tse::Price {9995, 2}, tse::Price {10005, 2}, base * (2 * step + 1) + qOff));
 		priceMkt.pushTrade(tradecContract, tradeTick(base * (2 * step + 1) + half, pricesC[i]));
 	}
 
@@ -136,7 +142,7 @@ namespace {
 	(
 		std::int64_t tsNanoseconds,
 		tse::Side side,
-		double price,
+		tse::Price price,
 		double quantity
 	)
 	{
@@ -146,13 +152,14 @@ namespace {
 		message.tsNanoseconds = tsNanoseconds;
 		message.messageId = messageCounter;
 		message.orderId = messageCounter;
+		message.prevId = 0;
 		message.price = price;
 		message.quantity = quantity;
 		message.txnSide = side;
 		return message;
 	}
 
-	tse::TradeTick tradeTick(std::int64_t tsNanoseconds, double price)
+	tse::TradeTick tradeTick(std::int64_t tsNanoseconds, tse::Price price)
 	{
 		return tse::TradeTick {tsNanoseconds, price, 1.0, tse::Side::trade};
 	}
@@ -190,8 +197,8 @@ namespace {
 	(
 		BookSideState& state,
 		double target,
-		double bidPrice,
-		double askPrice,
+		tse::Price bidPrice,
+		tse::Price askPrice,
 		std::int64_t tsNanoseconds
 	)
 	{

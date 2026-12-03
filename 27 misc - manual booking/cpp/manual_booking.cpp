@@ -22,7 +22,7 @@ namespace {
 	tse::Retained makeManualTrade
 	(
 		std::string clientOrderId,
-		double price,
+		tse::Price price,
 		double quantity,
 		tse::Side txnSide,
 		std::int64_t ts
@@ -40,17 +40,17 @@ int main()
 
 	// Fills the engine never placed - a phone order, another desk - are booked by hand:
 	// the booking moves the position and returns the P&L the closing part realised.
-	account.bookTrade(makeManualTrade("manual-1", 100.0, 5.0, tse::Side::long_, 1000000000LL));
-	double const positionMovingBookedPL {account.bookTrade(makeManualTrade("manual-2", 110.0, 2.0, tse::Side::short_, 2000000000LL))};
-	account.bookTrade(makeManualTrade("manual-3", 110.0, 3.0, tse::Side::short_, 3000000000LL));
+	account.bookTrade(makeManualTrade("manual-1", tse::Price {100, 0}, 5.0, tse::Side::long_, 1000000000LL));
+	double const positionMovingBookedPL {account.bookTrade(makeManualTrade("manual-2", tse::Price {110, 0}, 2.0, tse::Side::short_, 2000000000LL))};
+	account.bookTrade(makeManualTrade("manual-3", tse::Price {110, 0}, 3.0, tse::Side::short_, 3000000000LL));
 
 	// The second mode prices a fill against exposure snapshots the caller supplies, which is how
 	// a what-if is costed: it answers with the P&L and leaves the live position exactly as it was.
-	tse::Retained exposureTrade {makeManualTrade("manual-4", 120.0, 4.0, tse::Side::short_, 4000000000LL)};
+	tse::Retained exposureTrade {makeManualTrade("manual-4", tse::Price {120, 0}, 4.0, tse::Side::short_, 4000000000LL)};
 	exposureTrade.posSide = tse::Side::long_;
 	tse::ContractExposure const contractExposure
 	{
-		10.0, 0.0, 100.0, 1000000000LL, 110.0, 3000000000LL, tse::Side::long_
+		10.0, 0.0, tse::Price {100, 0}, 1000000000LL, tse::Price {110, 0}, 3000000000LL, tse::Side::long_
 	};
 	tse::PortfolioExposure const portfolioExposure
 	{
@@ -68,7 +68,7 @@ namespace {
 	tse::Retained makeManualTrade
 	(
 		std::string clientOrderId,
-		double price,
+		tse::Price price,
 		double quantity,
 		tse::Side txnSide,
 		std::int64_t ts

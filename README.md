@@ -4,7 +4,7 @@ https://solo76.com
 
 solo76 Engine is a backtesting and trading engine: one shared library behind one narrow C ABI, with C++ and Python wrappers over it, which turns a stream of market data into orders and orders into a book of statistics. The engine is not in this repository.
 
-What is here is thirty-seven strategies written against it, each one twice — once in C++ and once in Python, the same strategy on both surfaces. They are the worked examples of the engine's reference manual, ordered as a course rather than as a catalogue, and they are what a robot looks like when it is written for this engine.
+What is here is thirty-eight strategies written against it, each one twice — once in C++ and once in Python, the same strategy on both surfaces. They are the worked examples of the engine's reference manual, ordered as a course rather than as a catalogue, and they are what a robot looks like when it is written for this engine.
 
 ## The whole assembly at a glance
 
@@ -26,7 +26,7 @@ Every example is a directory named `NN group - name`, holding `cpp/` and `python
 | `robots` | 08–17 | building strategies: a gradient-boosted model, rebalancing, two market makers, a voting group, three order-book strategies, two multileg structures |
 | `risk` | 18–21 | risk computed inside the engine, and risk left resting at the venue as brackets and OCO pairs |
 | `stats` | 22–23 | reading the statistics back, for one robot and for eight robots scored on every core, and selecting among candidates with a model, once more with the scores of one thread and of every core compared |
-| `misc` | 24–30 | core affinity (being reworked), currency, storage regimes, manual booking, a position seeded at account creation, bulk actions, the timeserie toolbox, the statistics toolbox |
+| `misc` | 24–31 | core affinity (being reworked), currency, storage regimes, manual booking, a position seeded at account creation, bulk actions, the timeserie toolbox, the statistics toolbox, a limit order standing in the queue of an order book |
 
 Shared plumbing — loading a CSV, a rolling mean, the standard entry and exit rule parameters — lives in `helpers/`, so the body of each example contains only what that example is about. The data the examples read lives in `data/`.
 
@@ -56,7 +56,7 @@ cmake -S . -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++
 cmake --build build
 ```
 
-Each example becomes one executable in `build/`, named after its source file — `build/macd`, `build/market_maker`, `build/timeserie_tools` and so on, with `.exe` on Windows — and `cmake --build build --target macd` builds a single one. Examples 08, 23 and 23.1 use XGBoost, so for these three alone CMake downloads and builds XGBoost while it configures; `-DTSE_EXAMPLES_XGBOOST=OFF` skips the download and leaves those three examples out. XGBoost tests its own builds with gcc, clang and MSVC, not with MinGW; if it fails to build on Windows, that option leaves the other 34 examples unaffected.
+Each example becomes one executable in `build/`, named after its source file — `build/macd`, `build/market_maker`, `build/timeserie_tools` and so on, with `.exe` on Windows — and `cmake --build build --target macd` builds a single one. Examples 08, 23 and 23.1 use XGBoost, so for these three alone CMake downloads and builds XGBoost while it configures; `-DTSE_EXAMPLES_XGBOOST=OFF` skips the download and leaves those three examples out. XGBoost tests its own builds with gcc, clang and MSVC, not with MinGW; if it fails to build on Windows, that option leaves the other 35 examples unaffected.
 
 On Linux an executable finds the engine through the path it was linked with. Windows has no such path, so there `sdk\lib` goes on `PATH` before an example runs:
 
@@ -74,12 +74,12 @@ g++ -std=c++20 -O2 \
     -I sdk/include -I sdk/include/tse -I helpers/cpp \
     -DTSE_DATA_DIR="\"$PWD/data\"" \
     "02 hello world - macd/cpp/macd.cpp" \
-    sdk/lib/libtse_export_cpp.a -L sdk/lib -ltse_export.5.0 \
+    sdk/lib/libtse_export_cpp.a -L sdk/lib -ltse_export.6.1 \
     -Wl,-rpath,"$PWD/sdk/lib" \
     -o macd
 ```
 
-`-I helpers/cpp` is required, because every example includes `tse_helpers.hpp`. `sdk/lib/libtse_export_cpp.a` is the C++ wrapper and `-ltse_export.5.0` is the engine itself; `5.0` is the version segment of `sdk/lib/libtse_export.5.0.so` and follows the SDK you have. `TSE_DATA_DIR` tells the example where the data files are; without it they are looked up in the current directory.
+`-I helpers/cpp` is required, because every example includes `tse_helpers.hpp`. `sdk/lib/libtse_export_cpp.a` is the C++ wrapper and `-ltse_export.6.1` is the engine itself; `6.1` is the version segment of `sdk/lib/libtse_export.6.1.so` and follows the SDK you have. `TSE_DATA_DIR` tells the example where the data files are; without it they are looked up in the current directory.
 
 ### Python
 
@@ -97,7 +97,7 @@ On Windows the interpreter is usually called `python`. The shared helpers import
 python3 run_examples.py
 ```
 
-The command above builds and runs all thirty-seven examples; naming examples by their numbers limits the run to them:
+The command above builds and runs all thirty-eight examples; naming examples by their numbers limits the run to them:
 
 ```sh
 python3 run_examples.py 02 10
@@ -231,7 +231,7 @@ Aggregates come from the same store. `tse_get_summary` folds the whole account i
 
 ## The manual
 
-These examples are chapter 12 of the engine's reference manual, which describes the whole surface they use: the Input, the Pattern, the Rule, the Robot, the Account, the order book, the timeserie tools and the risk model. Ask your vendor contact for the current `reference.pdf`.
+These examples are chapter 14 of the engine's reference manual, which describes the whole surface they use: the Input, the Pattern, the Rule, the Robot, the Account, the order book, the timeserie tools and the risk model. Ask your vendor contact for the current `reference.pdf`.
 
 ## Licence
 

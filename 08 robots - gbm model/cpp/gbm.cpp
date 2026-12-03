@@ -113,11 +113,13 @@ namespace {
 			// Book imbalance carries the signal the model was trained on: more volume resting
 			// on the bid than on the ask is buying pressure.
 			double const
-				mid {(tick.bid + tick.ask) / 2.0},
-				spread {tick.ask - tick.bid},
+				bid {helpers::priceValue(tick.bid)},
+				ask {helpers::priceValue(tick.ask)},
+				mid {(bid + ask) / 2.0},
+				spread {ask - bid},
 				denom {tick.bidVolume + tick.askVolume},
 				imbalance {denom != 0.0 ? (tick.bidVolume - tick.askVolume) / denom : 0.0};
-			storage.push(tick.tsNanoseconds, predictOne(model.get(), mid, spread, imbalance));
+			storage.push(predictOne(model.get(), mid, spread, imbalance));
 			return storage.size() >= 1;
 		};
 	}

@@ -26,7 +26,7 @@ HUGE_COOLDOWN = 1000000000000000
 
 
 def price_processor(storage, contract_id, tick):
-    storage.push(tick.tsNanoseconds, tick.price)
+    storage.push(tse.price_to_float(tick.price))
     return True
 
 
@@ -51,7 +51,7 @@ def run_amend_scenario(label, kind):
         "Enter", tse.RuleType.Entry,
         tse.make_rule_params(
             tse.Quantity.Fixed, 10.0,
-            tse.Price.Limit, 99.0, 0.0, 0.0,
+            tse.Price.Limit, tse.make_price(99, 0), 0.0, 0.0,
             tse.Side.Long, tse.Side.Neutral, tse.Tif.Day, 10,
         ),
         "EnterAt", contract_of(SYMBOL),
@@ -59,16 +59,16 @@ def run_amend_scenario(label, kind):
     # Three ways to change your mind about an order already resting at the venue: withdraw it,
     # shrink it, or pull it and post a fresh one at a different price.
     if kind == "cancel":
-        account.add_rule_cancel("Amend", contract_of(SYMBOL), 10.0, 10.0, "AmendAt")
+        account.add_rule_cancel("Amend", contract_of(SYMBOL), 10.0, tse.make_price(10, 0), "AmendAt")
     if kind == "modify":
-        account.add_rule_modify("Amend", contract_of(SYMBOL), 4.0, 99.0, "AmendAt")
+        account.add_rule_modify("Amend", contract_of(SYMBOL), 4.0, tse.make_price(99, 0), "AmendAt")
     if kind == "replace":
-        account.add_rule_replace("Amend", contract_of(SYMBOL), 4.0, 98.0, "AmendAt")
+        account.add_rule_replace("Amend", contract_of(SYMBOL), 4.0, tse.make_price(98, 0), "AmendAt")
     account.add_robot("AmendRobot", ["Enter", "Amend"])
     account.start("AmendRobot")
 
-    push_price(market, ENTER_CHECKPOINT, 100.0)
-    push_price(market, AMEND_CHECKPOINT, 100.0)
+    push_price(market, ENTER_CHECKPOINT, tse.make_price(100, 0))
+    push_price(market, AMEND_CHECKPOINT, tse.make_price(100, 0))
     after = account.get_position_state(contract_of(SYMBOL)).combinedQuantity
     account.close()
     return after
@@ -91,11 +91,11 @@ def run_oco_scenario():
     account.add_robot("OcoRobot", ["Enter", "OCO"])
     account.start("OcoRobot")
 
-    push_price(market, ENTER_CHECKPOINT, 100.0)
-    push_price(market, 1200000000, 100.0)
-    push_price(market, AMEND_CHECKPOINT, 100.0)
-    push_price(market, 3000000000, 97.0)
-    push_price(market, 4000000000, 97.0)
+    push_price(market, ENTER_CHECKPOINT, tse.make_price(100, 0))
+    push_price(market, 1200000000, tse.make_price(100, 0))
+    push_price(market, AMEND_CHECKPOINT, tse.make_price(100, 0))
+    push_price(market, 3000000000, tse.make_price(97, 0))
+    push_price(market, 4000000000, tse.make_price(97, 0))
 
     summary = account.get_summary()
     account.close()

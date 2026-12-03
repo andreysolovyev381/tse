@@ -35,7 +35,7 @@ int main()
 
 	std::printf
 	(
-		"loaded \"Strat\" from %s (schema v6): netProfit=%.4f trades=%lld\n",
+		"loaded \"Strat\" from %s (schema v7): netProfit=%.4f trades=%lld\n",
 		dbPath.c_str(),
 		summary.totalNetProfit,
 		static_cast<long long>(summary.totalNumberOfTrades)

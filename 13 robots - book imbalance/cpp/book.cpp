@@ -13,7 +13,7 @@ namespace {
 	(
 		std::int64_t tsNanoseconds,
 		tse::Side side,
-		double price,
+		tse::Price price,
 		double quantity
 	)
 	{
@@ -22,6 +22,7 @@ namespace {
 		message.tsNanoseconds = tsNanoseconds;
 		message.messageId = ++messageCounter;
 		message.orderId = message.messageId;
+		message.prevId = 0;
 		message.price = price;
 		message.quantity = quantity;
 		message.txnSide = side;
@@ -39,7 +40,8 @@ namespace {
 		message.tsNanoseconds = tsNanoseconds;
 		message.messageId = restingId;
 		message.orderId = restingId;
-		message.price = 0.0;
+		message.prevId = 0;
+		message.price = tse::Price {0, 0};
 		message.quantity = 0.0;
 		message.txnSide = tse::Side::neutral;
 		return message;
@@ -54,7 +56,7 @@ namespace {
 		return tse::RuleParams
 		{
 			tse::QuantityMode::fixed, 100.0,
-			tse::PriceType::market, 0.0, 0.0, 0.0,
+			tse::PriceType::market, tse::Price {0, 0}, 0.0, 0.0,
 			txnSide, posSide, tse::Tif::day, 10
 		};
 	}

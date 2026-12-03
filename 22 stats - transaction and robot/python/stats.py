@@ -45,7 +45,7 @@ def main():
     print("retained transactions: {} execution count: {}".format(len(trades), execution.get_count()))
     for trade in trades[:5]:
         print("  {} price={:.4f} quantity={:.0f} bookedPL={:.4f} side={}".format(
-            trade.symbol.decode(), trade.price, trade.quantity, trade.bookedPL, SIDE_NAME[trade.txnSide]))
+            trade.symbol.decode(), tse.price_to_float(trade.price), trade.quantity, trade.bookedPL, SIDE_NAME[trade.txnSide]))
 
     # The second kind: ex_post cuts the very same run into day buckets and scores each bucket, so a
     # model can study how the robot behaved through time instead of one number at the end.

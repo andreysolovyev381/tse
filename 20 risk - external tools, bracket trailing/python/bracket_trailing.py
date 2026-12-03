@@ -25,7 +25,7 @@ def main():
         tse.Quantity.Fixed,
         100.0,
         tse.Price.Market,
-        150.0,
+        tse.make_price(150, 0),
         0.0,
         0.0,
         tse.TxnType.Enter,
